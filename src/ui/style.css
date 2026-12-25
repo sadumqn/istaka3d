@@ -23,13 +23,13 @@ h1,h2{font-family:var(--disp);font-weight:800;margin:0;line-height:.95;text-wrap
 #modes{display:flex;flex-direction:column}
 #modes button{display:flex;align-items:center;justify-content:space-between;gap:12px;text-align:left;padding:0 12px;margin-inline:-12px;min-height:clamp(36px,5.3vh,48px);border-radius:0}
 #modes b{font:800 clamp(27px,4.3vh,39px)/1 var(--disp)}#modes small{font-size:14px;color:#6c6552;font-weight:500;white-space:nowrap}
-#modes button:hover{background:var(--ivory2)}
+#modes button:not([aria-pressed=true]):hover{background:var(--ivory2)}
 #modes [aria-pressed=true]{background:var(--ink);color:var(--ivory)}#modes [aria-pressed=true] small{color:var(--dim)}
 #mdesc{margin:0;font-size:15.5px;line-height:1.45;color:#4b4638;min-height:2.9em}
 .row{display:grid;grid-template-columns:70px 1fr;align-items:center;font-size:15px;font-weight:600}
 .seg{display:flex;gap:3px;flex-wrap:wrap}
 .seg button{flex:1 1 auto;min-height:40px;padding:0 9px;background:var(--ivory2);font-size:15px;border-radius:3px}
-.seg button:hover{background:#d5c9ab}.seg [aria-pressed=true]{background:var(--ink);color:var(--ivory)}
+.seg button:not([aria-pressed=true]):hover{background:#d5c9ab}.seg [aria-pressed=true]{background:var(--ink);color:var(--ivory)}
 .sw button{color:#fff;background:var(--c)!important;position:relative;opacity:.86}.sw [aria-pressed=true]{opacity:1;box-shadow:inset 0 0 0 3px var(--ivory),0 0 0 2px var(--ink)}
 .go{display:flex;gap:10px;margin-top:4px;flex-wrap:wrap}.go .pri{flex:1 1 180px}.go button:not(.pri){background:var(--ink);color:var(--ivory);flex:1 1 160px;min-height:52px}
 .top{display:flex;align-items:end;justify-content:space-between;gap:8px}.lnk{display:flex;margin-right:-10px}  .lnk button{padding:0 10px;font-size:15px;text-decoration:underline;text-underline-offset:4px;text-decoration-thickness:1px}
@@ -54,7 +54,7 @@ h1,h2{font-family:var(--disp);font-weight:800;margin:0;line-height:.95;text-wrap
 #chips button{width:34px;height:34px}#chips [aria-pressed=true]{outline:3px solid var(--ivory);outline-offset:2px}
 
 #tools{position:absolute;left:max(10px,env(safe-area-inset-left));top:max(10px,env(safe-area-inset-top));display:flex;flex-direction:column;gap:6px}
-#tools button{width:44px;height:44px;padding:9px;background:#14171cd9}#tools button:hover{background:#2b3038}#tools [aria-pressed=true]{background:var(--ivory);color:var(--ink)}
+#tools button{width:44px;height:44px;padding:9px;background:#14171cd9}#tools button:not([aria-pressed=true]):hover{background:#2b3038}#tools [aria-pressed=true]{background:var(--ivory);color:var(--ink)}
 #tools svg{width:100%;height:100%;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 
 #shot{position:absolute;right:max(14px,env(safe-area-inset-right));bottom:max(14px,env(safe-area-inset-bottom));display:grid;grid-template-columns:auto auto auto;gap:10px 12px;align-items:end;transition:opacity .2s}
@@ -79,6 +79,7 @@ body.ctrl #hud *{pointer-events:none!important}
 #dlgc .code{display:block;font:800 clamp(56px,12vw,92px)/1 var(--disp);letter-spacing:.12em;color:var(--ink);background:var(--ivory2);border-radius:4px;padding:14px 10px 10px .22em;text-align:center;user-select:text;-webkit-user-select:text}
 #dlgc input.code{height:auto;background:#fffdf5;text-transform:uppercase;margin-bottom:14px}#dlgc input.code::placeholder{color:#cfc3a5}
 #dlgc button:disabled{opacity:.6;cursor:default}
+#osk svg{display:block;width:100%;height:auto}#dlgc #ot{min-height:3em}
 #netbar{position:absolute;left:50%;top:calc(max(10px,env(safe-area-inset-top)) + 108px);transform:translateX(-50%);margin:0;padding:10px 18px;background:var(--ivory);color:var(--ink);font-weight:700;border-radius:4px;box-shadow:0 6px 24px #0009;white-space:nowrap;z-index:2}
 #b-chat{position:relative}#unread{position:absolute;right:-5px;top:-5px;min-width:20px;height:20px;padding:0 5px;border-radius:10px;background:var(--red);color:#fff;font:700 13px/20px var(--txt);font-style:normal;text-align:center}
 #chatn{position:absolute;left:66px;bottom:16px;display:grid;gap:6px;justify-items:start;width:min(320px,calc(100% - 330px))}

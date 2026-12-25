@@ -1,14 +1,27 @@
 import { Net, cleanCode, CODE_LEN, type Msg } from './net';
-import { store, type Cfg, type Game } from './game';
+import { store, type Cfg, type Game, type Guide } from './game';
 import { CLOTHS, type ClothName } from './render/gfx';
 import type { ModeId } from './rules/rules';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
-interface Ui { dlg: HTMLDialogElement; open(html: string): void; btn(id: string, f: () => void): void; modes: { id: ModeId; name: string; targets: number[]; unit: string }[] }
+const GUIDES: Record<Guide, [string, string]> = {
+  kapali: ['Yardımsız', 'Çizgi ve kalınlık göstergesi yok, ikiniz de göz kararı oynarsınız.'],
+  kisa: ['Yardımlı, kısa çizgi', 'Topunun nereye değeceği ve vurduğun topun ilk yönü görünür.'],
+  uzun: ['Yardımlı, uzun çizgi', 'Vurduğun topun yolu daha uzun görünür, kendi topunun çarptıktan sonraki yönü de çıkar.'],
+  tam: ['Yardımlı, tüm yol', 'Bütün topların durana kadar gideceği yol görünür. Oyunu çok kolaylaştırır.'],
+};
+export const guideName = (k: Guide) => GUIDES[k][0];
+/** Seçilen yardımın masada nasıl görüneceğini anlatan küçük çizim */
+function sketch(k: Guide) {
+  const L = (d: string, c: string, o = 1) => `<path d="${d}" fill="none" stroke="${c}" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round" opacity="${o}"/>`, w = '#fffaeb', r = '#ff8d84';
+  const cue = k === 'tam' ? 'M234.7 57.5 259 99l19-31' : k === 'uzun' ? 'M234.7 57.5l21 34' : '', ob = k === 'tam' ? 'M250 48l46-29 126 79' : k === 'uzun' ? 'M250 48l46-29 72 45' : k === 'kisa' ? 'M250 48l36-22.6' : '';
+  return `<svg viewBox="0 0 440 116" role="img" aria-label="${GUIDES[k][0]}"><rect width="440" height="116" rx="4" fill="#4a2413"/><rect x="9" y="9" width="422" height="98" rx="2" fill="#1c5fa3"/>${ob ? L(ob, r) : ''}${cue ? L(cue, w, 0.6) : ''}${k === 'kapali' ? '' : L('M60 88 234.7 57.5', w) + '<circle cx="234.7" cy="57.5" r="9" fill="none" stroke="#fffaeb" stroke-width="2"/>'}<circle cx="250" cy="48" r="9" fill="#c4161c"/><circle cx="60" cy="88" r="9" fill="#f3ecd9"/><path d="M48 90.1 14 96" stroke="#d9a860" stroke-width="5" stroke-linecap="round"/></svg>`;
+}
+interface Ui { seg<T>(el: HTMLElement, items: [T, string, string?][], get: () => T, set: (v: T) => void): void; dlg: HTMLDialogElement; open(html: string): void; btn(id: string, f: () => void): void; modes: { id: ModeId; name: string; targets: number[]; unit: string }[] }
 
 /** Oda kurma, odaya katılma, rövanş ve sohbet */
 export function lobby(g: Game, ui: Ui) {
-  const { dlg, open, btn } = ui; let wait = false, cfg: Cfg | null = null, start: Msg | null = null, id = 0, meAgain = false, peAgain = false;
+  const { dlg, open, btn, seg } = ui; let wait = false, cfg: Cfg | null = null, start: Msg | null = null, id = 0, meAgain = false, peAgain = false;
   const nick = $<HTMLInputElement>('nick'); nick.value = String(store.get('ist.nick') ?? '').slice(0, 16); nick.oninput = () => store.set('ist.nick', nick.value.trim());
   const other = () => net.peerName.trim() || 'Arkadaşın', names = (me: number): [string, string] => { const m = nick.value.trim() || 'Sen'; return me ? [other(), m] : [m, other()]; };
   const wire = (m: Msg) => void net.send(m), bar = $('netbar'), info = (t: string) => { const e = document.getElementById('nst'); if (e) e.textContent = t; };
@@ -37,21 +50,29 @@ export function lobby(g: Game, ui: Ui) {
   // ---- maç
   const fresh = () => { wait = false; meAgain = peAgain = false; if (dlg.open) dlg.close(); };
   function begin(me: 0 | 1) {
-    const c = cfg ?? g.cfg; fresh(); id++; const turn = g.startOnline(c, me, names(me), wire); start = { t: 'start', id, me: 1 - me, mode: c.mode, target: c.target, reds: c.reds, cloth: c.cloth, turn }; net.send(start); hello();
+    const c = cfg ?? g.cfg; fresh(); id++; const turn = g.startOnline(c, me, names(me), wire); start = { t: 'start', id, me: 1 - me, mode: c.mode, target: c.target, reds: c.reds, cloth: c.cloth, guide: c.guide, turn }; net.send(start); hello();
   }
   function follow(m: Msg) {
-    if (m.id === id && g.phase !== 'menu') return; const k = ui.modes.find(k => k.id === m.mode); if (!k || !k.targets.includes(m.target as number) || ![6, 10, 15].includes(m.reds as number)) return;
-    const me = m.me === 0 ? 0 : 1, c: Cfg = { mode: k.id, opp: 'online', level: 1, target: m.target as number, reds: m.reds as number, cloth: (String(m.cloth) in CLOTHS ? m.cloth : 'mavi') as ClothName }; fresh(); id = m.id as number;
+    if (m.id === id && g.phase !== 'menu') return; const k = ui.modes.find(k => k.id === m.mode); if (!k || !k.targets.includes(m.target as number) || ![6, 10, 15].includes(m.reds as number) || !Object.hasOwn(GUIDES, String(m.guide))) return;
+    const me = m.me === 0 ? 0 : 1, c: Cfg = { mode: k.id, opp: 'online', level: 1, target: m.target as number, reds: m.reds as number, cloth: (String(m.cloth) in CLOTHS ? m.cloth : 'mavi') as ClothName, guide: m.guide as Guide }; fresh(); id = m.id as number;
     if (!g.startOnline(c, me, names(me), wire, m.turn as Msg)) return fail('Masa bilgisi okunamadı. İkiniz de en son sürümü kullanın.'); hello();
   }
-  let greeted = false; const hello = () => { if (greeted) return; greeted = true; log.replaceChildren(); unread = 0; badge(); note('', `${other()} ile bağlandın. Sohbet için Enter`); };
+  let greeted = false; const hello = () => { if (greeted) return; greeted = true; log.replaceChildren(); unread = 0; badge(); note('', `${other()} ile bağlandın. Sohbet için Enter`); note('', `Oda ayarı: ${guideName(g.guide)}`); };
 
   // ---- pencereler
   dlg.addEventListener('close', () => { if (wait) { wait = false; net.close(false); } });
-  function host(c: Cfg) { cfg = { ...c }; greeted = false; open('<h2>Oda kuruluyor</h2><p id="nst">Kod hazırlanıyor</p><div class="btns"><button id="d-x">Vazgeç</button></div>'); btn('d-x', () => dlg.close()); wait = true; net.create(nick.value.trim()); }
+  /** Oda kurmadan önce: yardımlı mı yardımsız mı, yardımlıysa çizgi ne kadar uzun */
+  function host(c: Cfg) {
+    const old = store.get<Guide>('ist.oda'), own = old && Object.hasOwn(GUIDES, old) ? old : g.set.guide; let on = own !== 'kapali', len: Guide = on ? own : 'kisa'; const k = ui.modes.find(k => k.id === c.mode)!, now = (): Guide => (on ? len : 'kapali');
+    open(`<h2>Oda ayarları</h2><p>${k.name}, ${c.target} ${k.unit}. Seçimin ikiniz için de geçerli olur.</p><div class="row"><span>Nişan yardımı</span><div class="seg" id="o1"></div></div><div class="row" id="o2r"><span>Çizgi boyu</span><div class="seg" id="o2"></div></div><div id="osk"></div><p id="ot"></p><div class="btns"><button class="pri" id="d-open">Odayı aç</button><button id="d-x">Vazgeç</button></div>`);
+    const show = () => { $('o2r').style.visibility = on ? '' : 'hidden'; $('osk').innerHTML = sketch(now()); $('ot').textContent = GUIDES[now()][1]; };
+    seg($('o1'), [[true, 'Yardımlı'], [false, 'Yardımsız']], () => on, v => { on = v; show(); }); seg<Guide>($('o2'), [['kisa', 'Kısa'], ['uzun', 'Uzun'], ['tam', 'Tüm yol']], () => len, v => { len = v; show(); }); show();
+    btn('d-x', () => dlg.close()); btn('d-open', () => { store.set('ist.oda', now()); launch({ ...c, guide: now() }); });
+  }
+  function launch(c: Cfg) { cfg = c; greeted = false; open('<h2>Oda kuruluyor</h2><p id="nst">Kod hazırlanıyor</p><div class="btns"><button id="d-x">Vazgeç</button></div>'); btn('d-x', () => dlg.close()); wait = true; net.create(nick.value.trim()); }
   function room() {
     if (!wait) return; const link = !framed && location.protocol === 'https:' ? `${location.origin}${location.pathname}#oda=${net.code}` : '', k = ui.modes.find(k => k.id === cfg!.mode)!;
-    open(`<h2>Arkadaşını çağır</h2><p>Bu kodu arkadaşına gönder. O da menüde Online'ı seçip "Odaya katıl"a bassın.</p><output class="code">${net.code}</output><div class="btns"><button class="pri" id="d-cp">Kodu kopyala</button>${link ? '<button id="d-ln">Davet bağlantısını kopyala</button>' : ''}<button id="d-x">Vazgeç</button></div><p id="nst">Arkadaşın bekleniyor. ${k.name}, ${cfg!.target} ${k.unit}. İlk vuruş sende.</p>${hint}`);
+    open(`<h2>Arkadaşını çağır</h2><p>Bu kodu arkadaşına gönder. O da menüde Online'ı seçip "Odaya katıl"a bassın.</p><output class="code">${net.code}</output><div class="btns"><button class="pri" id="d-cp">Kodu kopyala</button>${link ? '<button id="d-ln">Davet bağlantısını kopyala</button>' : ''}<button id="d-x">Vazgeç</button></div><p id="nst">Arkadaşın bekleniyor. ${k.name}, ${cfg!.target} ${k.unit}. ${guideName(cfg!.guide!)}. İlk vuruş sende.</p>${hint}`);
     btn('d-cp', () => copy(net.code, 'd-cp')); btn('d-ln', () => copy(link, 'd-ln')); btn('d-x', () => dlg.close());
   }
   const copy = async (t: string, b: string) => { let ok = true; try { await navigator.clipboard.writeText(t); } catch { const a = document.createElement('textarea'); a.value = t; dlg.append(a); a.select(); ok = document.execCommand('copy'); a.remove(); } const e = document.getElementById(b); if (e) e.textContent = ok ? 'Kopyalandı' : 'Kopyalanamadı, elle yaz'; };

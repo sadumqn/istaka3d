@@ -11,7 +11,8 @@ import type { Msg } from './net';
 import AIWorker from './ai/worker?worker&inline';
 
 export type Opp = 'ai' | 'human' | 'solo' | 'online';
-export interface Cfg { mode: ModeId; opp: Opp; level: number; target: number; reds: number; cloth: ClothName }
+/** guide yalnız online maçta kullanılır: odayı kuran seçer, iki oyuncuda da aynı olur */
+export interface Cfg { mode: ModeId; opp: Opp; level: number; target: number; reds: number; cloth: ClothName; guide?: Guide }
 export type Guide = 'kapali' | 'kisa' | 'uzun' | 'tam';
 export interface Settings { quality: Quality; guide: Guide; trails: boolean; spots: boolean; volume: number; shotCam: 'genel' | 'takip' | 'sabit' | 'ust'; auto: boolean; sens: number; stroke: number; comp: boolean; picked?: boolean }
 type Phase = 'menu' | 'aim' | 'think' | 'aiaim' | 'remote' | 'stroke' | 'run' | 'after' | 'over' | 'replay';
@@ -91,6 +92,8 @@ export class Game {
   save() { if (this.cfg.opp === 'online') return; if (this.rules.over !== null || this.phase === 'menu') { store.set('ist.match', null); return; } store.set('ist.match', { cfg: this.cfg, r: dumpRules(this.rules), pos: [...this.st.pos], q: [...this.st.q].map(v => +v.toFixed(5)), on: [...this.st.on], names: this.names }); }
   toMenu() { this.wire = null; this.inbox = []; this.reqId++; this.phase = 'menu'; this.snd.rolling(0); this.gfx.trails.clear(); this.gfx.trails.commit(); this.preview(); this.hooks.phase(); }
   isAI() { return this.cfg.opp === 'ai' && this.rules.turn === 1; }
+  /** Geçerli nişan yardımı: online maçta oda ayarı, öbür türlerde oyuncunun kendi ayarı */
+  get guide(): Guide { return this.cfg.opp === 'online' ? this.cfg.guide ?? 'kapali' : this.set.guide; }
   isRemote() { return this.cfg.opp === 'online' && this.rules.turn !== this.me; }
   get canShoot() { return this.phase === 'aim' && (this.cfg.opp !== 'online' || this.linkUp) && this.placing < 0 && !this.badPlace; }
 
@@ -299,9 +302,9 @@ export class Game {
   private refreshGuide() {
     this.dirty = false; const G = this.gfx.guides, R = this.rules, S = R.spec, c = R.cueBall(); G.clear();
     this.theta = Math.max(this.minTheta(), this.extra); this.hooks.elev();
-    const full = this.set.guide === 'tam', sim = new Sim(S, R.n); sim.load(this.st); sim.strike(this.aimed(this.speedOf(this.power)));
+    const full = this.guide === 'tam', sim = new Sim(S, R.n); sim.load(this.st); sim.strike(this.aimed(this.speedOf(this.power)));
     let hit = -1, hitT = -1; sim.run; const tl = sim.run({ record: true, maxT: full ? 14 : 6, stop: e => { if (e.type === 'ball' && hit < 0 && (e.a === c || e.b === c)) { hit = e.a === c ? e.b : e.a; hitT = e.t; return !full; } return false; } });
-    let t2: Timeline = tl; if (!full && hit >= 0) { t2 = sim.run({ record: true, maxT: hitT + (this.set.guide === 'uzun' ? 0.9 : 0.35) }); }
+    let t2: Timeline = tl; if (!full && hit >= 0) { t2 = sim.run({ record: true, maxT: hitT + (this.guide === 'uzun' ? 0.9 : 0.35) }); }
     this.pv = { tl, hit, hitT };
     if (R instanceof Snooker && R.phase === 'color' && !this.nomLock && hit > 0 && R.targets(this.st).includes(hit) && R.nominated !== hit) { R.nominated = hit; this.hooks.score(); }
     let obDir: number[] | null = null; this.near = null;
@@ -317,7 +320,7 @@ export class Game {
     if (R.hand && this.cfg.opp !== 'solo') { const x = this.st.pos[c * 3], z = this.st.pos[c * 3 + 2]; G.ring(x, z, S.R * 1.9, 0.0022, this.badPlace ? [2.4, 0.2, 0.15] : [1.6, 1.5, 1.2], 0.9, 0.0016, 0.045); }
     if (this.badPlace) { this.near = null; this.hooks.near(); G.commit(); return; }
     this.hooks.near();
-    if (this.set.guide !== 'kapali') {
+    if (this.guide !== 'kapali') {
       const W: number[] = [1.5, 1.45, 1.25], w = 0.0016, p = this.pathOf(tl, c, 0, hit >= 0 ? hitT : 99, full ? 1e9 : 4.2);
       if (full) {
         for (let i = 0; i < R.n; i++) { const q = this.pathOf(tl, i, 0, 99); if (q.length > 1) G.line(q, w, i === c ? W : this.tcol(i), i === c ? 0.85 : 0.6, i === c ? 0.5 : 0.25); }
@@ -325,9 +328,9 @@ export class Game {
       if (hit >= 0 && obDir) {
         const k = tl.times.findIndex(t => t >= hitT - 1e-7), F = tl.frames[k < 0 ? tl.frames.length - 1 : k]; G.ring(F[c * 7], F[c * 7 + 2], S.R, 0.0013, W, 0.95);
         if (!full) {
-          const L = this.set.guide === 'uzun' ? 0.95 : 0.2, bx = this.st.pos[hit * 3], bz = this.st.pos[hit * 3 + 2], q = this.pathOf(t2, hit, hitT, 99, L);
+          const L = this.guide === 'uzun' ? 0.95 : 0.2, bx = this.st.pos[hit * 3], bz = this.st.pos[hit * 3 + 2], q = this.pathOf(t2, hit, hitT, 99, L);
           if (q.length > 1) G.line(q, w, this.tcol(hit), 0.9, 0.15); else G.line([[bx, bz], [bx + obDir[0] * L, bz + obDir[1] * L]], w, this.tcol(hit), 0.8, 0.1);
-          if (this.set.guide === 'uzun') { const s = this.pathOf(t2, c, hitT, 99, 0.6); if (s.length > 1) G.line(s, w, W, 0.55, 0.05); }
+          if (this.guide === 'uzun') { const s = this.pathOf(t2, c, hitT, 99, 0.6); if (s.length > 1) G.line(s, w, W, 0.55, 0.05); }
         }
       }
     }

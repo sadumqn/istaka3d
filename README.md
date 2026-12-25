@@ -44,9 +44,20 @@ Hepsi bilgisayara karşı (Çırak, Usta, Şampiyon), arkadaşınla online, ayn�
 
 Üyelik, lobi, turnuva odası yok. İki kişi, bir kod.
 
-1. Biriniz menüde **Online**'ı ve oyun türünü seçip **Oda kur**'a basar. Ekrana 6 karakterlik bir kod çıkar.
+1. Biriniz menüde **Online**'ı ve oyun türünü seçip **Oda kur**'a basar, maçın yardımlı mı yardımsız mı olacağını seçer. Ekrana 6 karakterlik bir kod çıkar.
 2. Kodu arkadaşına gönderir. O da **Online**'ı seçip **Odaya katıl**'a basar, kodu yazar.
 3. İlk vuruş odayı kuranda. Maç bitince ikiniz de **Rövanş**'a basarsanız yeni maçta diğeri başlar.
+
+**Yardımı odayı kuran seçer, ikinizde de aynı olur.** Kimse kendi ayarından fazlasını açamaz.
+
+| Seçenek | Ne görünür |
+|---|---|
+| **Yardımsız** | Çizgi ve kalınlık göstergesi yok, göz kararı. |
+| **Yardımlı, kısa** | Topunun değeceği yer ve vurduğun topun ilk yönü. |
+| **Yardımlı, uzun** | Vurduğun topun daha uzun yolu ve kendi topunun çarptıktan sonraki yönü. |
+| **Yardımlı, tüm yol** | Bütün topların durana kadar gideceği yol. |
+
+![Oda ayarları, yardımlı ve uzun çizgi](gorseller/oda-ayarlari.jpg)
 
 Arkadaşın nişan alırken ıstakasını, vurduğu noktayı ve elindeki topu canlı görürsün, o sırada masaya istediğin açıdan bakabilirsin. Bağlantı koparsa oyun kendiliğinden yeniden bağlanır ve maç kaldığı yerden sürer. Biri .exe, diğeri tarayıcı sürümünü açabilir, yeter ki sürümler aynı olsun.
 
@@ -105,4 +116,4 @@ TypeScript, Three.js (WebGL2), PeerJS (WebRTC), Vite ve Electron. Birimler SI.
 
 Kullanılan kütüphane ve yazı tiplerinin lisansları: [UCUNCU-TARAF.txt](UCUNCU-TARAF.txt).
 
-Denemeler: `npx tsx tests/physics.ts` (sapma, çekme, masse, zıplatma), `tests/corner5.ts` (elmas sistemi), `tests/pockets.ts`, `tests/brk.ts`. Geliştirme sunucusu açıkken `node tests/match.cjs snooker cikti.png` bir maçı baştan sona oynatır, `node tests/ctrl.cjs cikti.png` fareyle vuruşu, `node tests/bakis.cjs klasor` bakışı, vuruş noktasını, kalınlık göstergesini ve falso düzeltmesini dener. Online maç için önce `npx -p peer peerjs --port 9100 --host 127.0.0.1`, sonra `node tests/online.cjs klasor mac` (ya da `kopma`, `sohbet`, `hata`, `havuz`). `npx tsx tests/nisan.ts` falsonun nişanı ne kadar kaydırdığını ölçer. `npx tsx tests/sound.ts klasor` sesleri WAV olarak yazar.
+Denemeler: `npx tsx tests/physics.ts` (sapma, çekme, masse, zıplatma), `tests/corner5.ts` (elmas sistemi), `tests/pockets.ts`, `tests/brk.ts`. Geliştirme sunucusu açıkken `node tests/match.cjs snooker cikti.png` bir maçı baştan sona oynatır, `node tests/ctrl.cjs cikti.png` fareyle vuruşu, `node tests/bakis.cjs klasor` bakışı, vuruş noktasını, kalınlık göstergesini ve falso düzeltmesini dener. Online maç için önce `npx -p peer peerjs --port 9100 --host 127.0.0.1`, sonra `node tests/online.cjs klasor mac` (ya da `kopma`, `sohbet`, `hata`, `havuz`, `yardim`). `npx tsx tests/nisan.ts` falsonun nişanı ne kadar kaydırdığını ölçer. `npx tsx tests/sound.ts klasor` sesleri WAV olarak yazar.

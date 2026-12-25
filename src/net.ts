@@ -1,7 +1,7 @@
 import { Peer, util, type DataConnection, type PeerOptions } from 'peerjs';
 
 /** Mesaj biçimi değişince artırılır, farklı sürümler birbirine bağlanmaz */
-export const NET_V = 1;
+export const NET_V = 2;
 const PRE = 'istaka3d-oda-', ABC = 'ABCDEFHJKLMNPRTUVYZ2345679';
 export const CODE_LEN = 6;
 export const cleanCode = (s: string) => s.toLocaleUpperCase('en').replace(/[^A-Z0-9]/g, '').slice(0, CODE_LEN);
