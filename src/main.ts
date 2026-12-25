@@ -68,12 +68,12 @@ function ui(g: Game) {
   const btn = (id: string, f: () => void) => { const b = document.getElementById(id); if (b) b.onclick = f; };
   const help = () => {
     open(`<h2>Nasıl oynanır</h2><table>
-    <tr><th>Nişan</th><td>Fareyi basılı tutup sürükle ya da hedefe tıkla. <kbd>Shift</kbd> basılıyken fareyi oynatmak ince ayar yapar, <kbd>←</kbd> <kbd>→</kbd> da olur.</td></tr>
+    <tr><th>Nişan</th><td>Fareyi basılı tutup sürükle ya da hedefe tıkla. <kbd>Shift</kbd> basılıyken fareyi oynatmak ince ayar yapar, sağda topun neresine değeceğin görünür. <kbd>←</kbd> <kbd>→</kbd> da olur.</td></tr>
     <tr><th>Vuruş</th><td><kbd>Ctrl</kbd> basılı tut, fareyi geri çekip ileri it. Istaka topa değince vurur, sertliği farenin hızı belirler. <kbd>Ctrl</kbd> bırakılırsa vuruş iptal olur.</td></tr>
     <tr><th>Faresiz vuruş</th><td><kbd>Boşluk</kbd> basılı tut, güç dolsun, bırakınca vurur. Ya da gücü çubuktan ayarlayıp <kbd>Enter</kbd> veya Vur.</td></tr>
-    <tr><th>Falso</th><td><kbd>V</kbd> basılıyken fareyi oynat, sağ alttaki beyaz topta noktayı sürükle ya da <kbd>W</kbd> <kbd>A</kbd> <kbd>S</kbd> <kbd>D</kbd>. Üst: takip, alt: çekme, yan: bantta açı değişir. Kırmızı halkanın dışı ıska riski.</td></tr>
+    <tr><th>Falso</th><td><kbd>Ctrl</kbd> basılıyken sol tuşu da basılı tut ve fareyi oynat, vuruş noktası bilyenin yanında büyür. <kbd>V</kbd> + fare, sağ alttaki top ve <kbd>W</kbd> <kbd>A</kbd> <kbd>S</kbd> <kbd>D</kbd> da olur. Üst: takip, alt: çekme, yan: bantta açı değişir. Kırmızı halkanın dışı ıska riski.</td></tr>
     <tr><th>Istaka eğimi</th><td><kbd>Q</kbd> <kbd>E</kbd> ya da mavi çubuk. Dik ıstaka ve yan falso masse yapar, dik ve sert vuruş topu zıplatır.</td></tr>
-    <tr><th>Kamera</th><td><kbd>C</kbd> değiştir, <kbd>T</kbd> tepeden, tekerlek yakınlaştır, sağ tuşla etrafına bak.</td></tr>
+    <tr><th>Kamera</th><td><kbd>C</kbd> değiştir, <kbd>T</kbd> tepeden, tekerlek yakınlaştır, sağ tuşla etrafına bak. Rakip oynarken de çalışır, seçtiğin açı sonraki sıralarında hatırlanır.</td></tr>
     <tr><th>Diğer</th><td><kbd>R</kbd> tekrar izle, <kbd>F</kbd> hızlandır, <kbd>Z</kbd> antrenmanda geri al, <kbd>Esc</kbd> menü${desk ? ', <kbd>F11</kbd> tam ekranı açar ve kapatır' : ''}.</td></tr></table>
     <p>Falso verince top ıstakanın baktığı yönden biraz sapar, gerçek masada olduğu gibi. Nişan çizgisi bu sapmayı gösterir.</p><div class="btns"><button class="pri" id="d-ok">Tamam</button></div>`);
     btn('d-ok', () => dlg.close());
@@ -102,18 +102,44 @@ function ui(g: Game) {
   };
   const mode2 = () => MODES.find(m => m.id === g.cfg.mode)!;
   btn('b-menu', pause); btn('b-help', help); btn('b-rep', () => (g.phase === 'replay' ? g.endReplay() : g.replay())); btn('b-undo', () => g.undoShot());
-  const cam = (m: 'istaka' | 'ust' | 'serbest') => { g.rig.mode = m; g.rig.yawOff = 0; $('b-top').setAttribute('aria-pressed', String(m === 'ust')); };
+  const cam = (m: 'istaka' | 'ust' | 'serbest') => { g.resetView(); g.rig.mode = m; g.rig.yawOff = 0; $('b-top').setAttribute('aria-pressed', String(m === 'ust')); };
   const cycle = () => cam(g.rig.mode === 'istaka' ? 'serbest' : g.rig.mode === 'serbest' ? 'ust' : 'istaka');
   btn('b-cam', cycle); btn('b-top', () => cam(g.rig.mode === 'ust' ? 'istaka' : 'ust')); btn('fire', () => g.shoot()); btn('fast', () => { g.fast = !g.fast; $('fast').textContent = g.fast ? 'Normal hız' : 'Hızlandır'; });
 
   // ---- vuruş denetimleri
-  const sc = $<HTMLCanvasElement>('spinc'), x = sc.getContext('2d')!;
-  const drawSpin = () => {
-    const W = 240, c = 120, r = 112; x.clearRect(0, 0, W, W); const gr = x.createRadialGradient(c - 38, c - 46, 10, c, c, r); gr.addColorStop(0, '#fffdf4'); gr.addColorStop(0.55, '#efe6cf'); gr.addColorStop(1, '#a89c7e'); x.fillStyle = gr; x.beginPath(); x.arc(c, c, r, 0, 7); x.fill();
+  const near = $('near'), tipz = $('tipz'), nx = near.querySelector('canvas')!.getContext('2d')!;
+  const face = (x: CanvasRenderingContext2D) => {
+    const W = 240, c = 120, r = 112; x.setTransform(x.canvas.width / W, 0, 0, x.canvas.width / W, 0, 0); x.clearRect(0, 0, W, W); const gr = x.createRadialGradient(c - 38, c - 46, 10, c, c, r); gr.addColorStop(0, '#fffdf4'); gr.addColorStop(0.55, '#efe6cf'); gr.addColorStop(1, '#a89c7e'); x.fillStyle = gr; x.beginPath(); x.arc(c, c, r, 0, 7); x.fill();
     x.lineWidth = 1.5; x.strokeStyle = '#14171c55'; x.beginPath(); x.moveTo(c - r, c); x.lineTo(c + r, c); x.moveTo(c, c - r); x.lineTo(c, c + r); x.stroke(); for (const k of [0.2, 0.4]) { x.beginPath(); x.arc(c, c, r * k, 0, 7); x.stroke(); }
     x.lineWidth = 3; x.strokeStyle = '#c4161c'; x.beginPath(); x.arc(c, c, r * 0.56, 0, 7); x.stroke();
     const px = c + g.a * r, py = c - g.b * r; x.fillStyle = '#1d6fb5'; x.beginPath(); x.arc(px, py, r * 0.19, 0, 7); x.fill(); x.lineWidth = 4; x.strokeStyle = '#fff'; x.stroke();
-    const q = (v: number, p: string, n: string) => Math.abs(v) < 0.03 ? '' : `${v > 0 ? p : n} ${Math.round(Math.abs(v) * 100)}`; $('spinl').textContent = [q(g.b, 'Üst', 'Alt'), q(g.a, 'Sağ', 'Sol')].filter(Boolean).join(', ') || 'Merkez';
+  };
+  const faces = [$<HTMLCanvasElement>('spinc'), tipz.querySelector('canvas')!].map(c => c.getContext('2d')!);
+  const drawSpin = () => {
+    faces.forEach(face);
+    const q = (v: number, p: string, n: string) => Math.abs(v) < 0.03 ? '' : `${v > 0 ? p : n} ${Math.round(Math.abs(v) * 100)}`; tipz.querySelector('b')!.textContent = $('spinl').textContent = [q(g.b, 'Üst', 'Alt'), q(g.a, 'Sağ', 'Sol')].filter(Boolean).join(', ') || 'Merkez';
+  };
+  /** Shift göstergesi: hedef top bilyenin geldiği yönden, üstünde bilyenin değeceği yer */
+  const drawNear = () => {
+    if (!near.classList.contains('on')) return; const n = g.near, r = 100, cx = 280, cy = 140, x = nx, T = near.querySelector('b')!, U = near.querySelector('small')!; x.clearRect(0, 0, 560, 280);
+    if (!n) { T.textContent = 'Önünde top yok'; U.textContent = 'Bilye hiçbir topa değmiyor'; return; }
+    const d = g.rules.balls[n.i], disc = (px: number, k = r) => { x.beginPath(); x.arc(px, cy, k, 0, 7); };
+    x.save(); disc(cx); x.clip(); x.fillStyle = d.stripe ? '#efe6cf' : d.color; x.fillRect(cx - r, cy - r, 2 * r, 2 * r); if (d.stripe) { x.fillStyle = d.color; x.fillRect(cx - r, cy - r * 0.55, 2 * r, r * 1.1); }
+    if (d.num) { x.fillStyle = '#f5efdf'; disc(cx, r * 0.36); x.fill(); x.fillStyle = '#14171c'; x.font = '700 44px "Sofia Sans Variable", sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(String(d.num), cx, cy + 3); }
+    const s = x.createRadialGradient(cx - 34, cy - 44, 6, cx, cy, r); s.addColorStop(0, '#fff9'); s.addColorStop(0.3, '#fff1'); s.addColorStop(0.7, '#0001'); s.addColorStop(1, '#000a'); x.fillStyle = s; x.fillRect(cx - r, cy - r, 2 * r, 2 * r); x.restore();
+    const gx = cx - n.s * 2 * r; disc(gx); x.fillStyle = '#fffaeb4d'; x.fill(); x.lineWidth = 4; x.strokeStyle = '#fffaeb'; x.stroke(); x.lineWidth = 2; x.setLineDash([8, 7]); x.beginPath(); x.moveTo(gx, 14); x.lineTo(gx, 266); x.stroke(); x.setLineDash([]);
+    disc(cx - n.s * r, 11); x.fillStyle = '#1d6fb5'; x.fill(); x.lineWidth = 4; x.strokeStyle = '#fff'; x.stroke();
+    const k = 1 - Math.abs(n.s), nm = k > 0.96 ? 'Tam top' : Math.abs(k - 0.75) < 0.035 ? 'Üç çeyrek' : Math.abs(k - 0.5) < 0.035 ? 'Yarım top' : Math.abs(k - 0.25) < 0.035 ? 'Çeyrek top' : k < 0.1 ? 'Çok ince' : '';
+    T.textContent = `%${Math.round(k * 100)} kalınlık`; U.textContent = [nm, k > 0.96 ? '' : n.s > 0 ? 'solundan' : 'sağından', n.banks ? `${n.banks} bant sonra` : ''].filter(Boolean).join(', ') || 'Ortadan';
+  };
+  const cueAt = new THREE.Vector3(); let zoomed = '';
+  /** Ctrl ve V ile vuruş noktası bilyenin yanında, Shift ile kalınlık sağda açılır */
+  const zooms = () => {
+    const ok = g.phase === 'aim' && !dlg.open && !g.badPlace, tz = ok && (!!g.man || held.has('KeyV')), nr = ok && !tz && (held.has('ShiftLeft') || held.has('ShiftRight') || held.has('ArrowLeft') || held.has('ArrowRight')), k = `${tz}${nr}${!!g.man}`;
+    if (k !== zoomed) { zoomed = k; tipz.classList.toggle('on', tz); near.classList.toggle('on', nr); document.body.classList.toggle('ctrl', !!g.man); tipz.querySelector('small')!.hidden = !g.man; if (nr) drawNear(); }
+    if (!tz) return; const c = g.rules.cueBall() * 3, R = g.rules.spec.R, w = tipz.offsetWidth, h = tipz.offsetHeight; cueAt.set(g.st.pos[c], R, g.st.pos[c + 2]); const D = cueAt.distanceTo(g.gfx.cam.position), br = R / D / Math.tan(g.gfx.cam.fov * Math.PI / 360) * innerHeight / 2; cueAt.project(g.gfx.cam);
+    const bx = (cueAt.x + 1) / 2 * innerWidth, by = (1 - cueAt.y) / 2 * innerHeight; let l = bx + br + 26; if (l + w > innerWidth - 250) l = bx - br - 26 - w;
+    tipz.style.transform = `translate(${Math.round(Math.max(64, Math.min(innerWidth - w - 8, l)))}px,${Math.round(Math.max(110, Math.min(innerHeight - h - 8, by - w / 2)))}px)`;
   };
   const dragOn = (el: HTMLElement, f: (e: PointerEvent, r: DOMRect) => void) => { el.addEventListener('pointerdown', e => { if (g.phase !== 'aim') return; e.preventDefault(); g.snd.unlock(); el.setPointerCapture(e.pointerId); f(e, el.getBoundingClientRect()); }); el.addEventListener('pointermove', e => { if (el.hasPointerCapture(e.pointerId)) f(e, el.getBoundingClientRect()); }); };
   dragOn($('spin'), (e, r) => g.setSpin(((e.clientX - r.left) / r.width - 0.5) * 2 * (120 / 112), -((e.clientY - r.top) / r.height - 0.5) * 2 * (120 / 112)));
@@ -130,37 +156,42 @@ function ui(g: Game) {
   const ptr = new Map<number, { x: number; y: number }>(); let moved = 0, btnN = 0, pinch = 0;
   canvas.addEventListener('contextmenu', e => e.preventDefault());
   canvas.addEventListener('pointerdown', e => {
-    g.snd.unlock(); (document.activeElement as HTMLElement | null)?.blur?.(); canvas.setPointerCapture(e.pointerId); ptr.set(e.pointerId, { x: e.clientX, y: e.clientY }); moved = 0; btnN = e.button; if (g.phase !== 'aim') return;
-    if (ptr.size === 1 && e.button === 0) { const i = pick(e); if (i >= 0 && g.movable(i)) { g.dragBall = i; } } else if (ptr.size === 2) { g.dragBall = -1; const [a, b] = [...ptr.values()]; pinch = Math.hypot(a.x - b.x, a.y - b.y); }
+    g.snd.unlock(); (document.activeElement as HTMLElement | null)?.blur?.(); canvas.setPointerCapture(e.pointerId); ptr.set(e.pointerId, { x: e.clientX, y: e.clientY }); moved = 0; btnN = e.ctrlKey && e.button === 0 ? -1 : e.button; if (ptr.size === 2) { const [a, b] = [...ptr.values()]; pinch = Math.hypot(a.x - b.x, a.y - b.y); }
+    if (g.man) g.manRest(); if (g.phase !== 'aim' || btnN < 0) return;
+    if (ptr.size === 1 && e.button === 0) { const i = pick(e); if (i >= 0 && g.movable(i)) { g.dragBall = i; } } else if (ptr.size === 2) g.dragBall = -1;
   });
   canvas.addEventListener('pointermove', e => {
     const p = ptr.get(e.pointerId); if (!p) { if (g.phase === 'aim' && e.pointerType === 'mouse') { const i = pick(e, 1.1); canvas.style.cursor = i >= 0 && g.movable(i) ? 'grab' : 'default'; } return; }
-    const dx = e.clientX - p.x, dy = e.clientY - p.y; p.x = e.clientX; p.y = e.clientY; moved += Math.abs(dx) + Math.abs(dy); if (g.phase === 'menu') return;
+    const dx = e.clientX - p.x, dy = e.clientY - p.y; p.x = e.clientX; p.y = e.clientY; moved += Math.abs(dx) + Math.abs(dy); if (g.phase === 'menu' || g.phase === 'over') return;
     if (ptr.size === 2) { const [a, b] = [...ptr.values()], d = Math.hypot(a.x - b.x, a.y - b.y); if (pinch) zoom(pinch / d); pinch = d; return; }
     if (g.dragBall >= 0) { if (moved > 4 && onTable(e, g.rules.spec.R)) { g.tryPlace(g.dragBall, hit.x, hit.z); } return; }
-    const rig = g.rig; if (rig.mode === 'serbest' && btnN !== 0 || rig.mode === 'serbest' && g.phase !== 'aim') { rig.free.yaw += dx * 0.005; rig.free.pitch = Math.max(0.05, Math.min(1.45, rig.free.pitch + dy * 0.004)); return; }
+    const rig = g.rig; if (g.view || g.phase === 'replay' || g.phase !== 'aim' && rig.mode !== 'serbest') { if (moved > 3) { g.looking = true; canvas.style.cursor = 'grabbing'; g.look(dx, dy); } return; }
+    if (btnN < 0) return; if (rig.mode === 'serbest' && btnN !== 0 || rig.mode === 'serbest' && g.phase !== 'aim') { rig.free.yaw += dx * 0.005; rig.free.pitch = Math.max(0.05, Math.min(1.45, rig.free.pitch + dy * 0.004)); return; }
     if (btnN === 2 || btnN === 1) { rig.yawOff += dx * 0.005; rig.pitch = Math.max(0.09, Math.min(1.35, rig.pitch + dy * 0.004)); return; }
     if (g.phase !== 'aim' || moved < 4) return;
     if (rig.mode === 'ust') { if (onTable(e)) g.aimAt(hit.x, hit.z); return; }
     const f = (e.shiftKey ? 0.12 : 1) * g.set.sens; g.aim(dx * 0.0021 * f * Math.min(1.2, 0.45 + rig.dist * 0.5)); if (rig.mode === 'istaka') rig.pitch = Math.max(0.09, Math.min(1.35, rig.pitch + dy * 0.0026)); else { rig.free.pitch = Math.max(0.05, Math.min(1.45, rig.free.pitch + dy * 0.003)); }
   });
   const up = (e: PointerEvent) => {
-    if (!ptr.delete(e.pointerId)) return; const was = g.dragBall; g.dragBall = -1; if (was >= 0) g.markDirty(); if (g.phase === 'replay') { g.endReplay(); return; } if (g.phase !== 'aim' || e.ctrlKey || moved > 6 || btnN !== 0 || e.type === 'pointercancel') return;
+    if (!ptr.delete(e.pointerId)) return; const was = g.dragBall; g.dragBall = -1; if (was >= 0) g.markDirty(); if (g.looking && !ptr.size) { g.lookEnd(); canvas.style.cursor = 'default'; score(); return; } if (g.phase === 'replay') { g.endReplay(); return; } if (g.phase !== 'aim' || e.ctrlKey || moved > 6 || btnN !== 0 || e.type === 'pointercancel') return;
     if (g.rules.needCall(g.st) && onTable(e, g.rules.spec.railTop)) { const p = g.rules.spec.pockets.find(p => Math.hypot(p.x - hit.x, p.z - hit.z) < 0.12); if (p) { g.setCall(p.id); return; } }
     const i = pick(e); if (i >= 0 && i !== g.rules.cueBall()) { g.aimAt(g.st.pos[i * 3], g.st.pos[i * 3 + 2]); g.nominate(i); } else if (i < 0 && onTable(e)) { const S = g.rules.spec; if (Math.abs(hit.x) < S.L / 2 + 0.2 && Math.abs(hit.z) < S.W / 2 + 0.2) g.aimAt(hit.x, hit.z); }
   };
   canvas.addEventListener('pointerup', up); canvas.addEventListener('pointercancel', up);
-  const zoom = (k: number) => { const r = g.rig; if (r.mode === 'serbest') r.free.dist = Math.max(0.7, Math.min(5, r.free.dist * k)); else r.dist = Math.max(0.32, Math.min(2.8, r.dist * k)); };
+  const zoom = (k: number) => { const r = g.rig; if (g.view || g.phase === 'replay' || !['aim', 'menu', 'over'].includes(g.phase) && r.mode === 'istaka') g.lookZoom(k); else if (r.mode === 'serbest') r.free.dist = Math.max(0.7, Math.min(5, r.free.dist * k)); else r.dist = Math.max(0.32, Math.min(2.8, r.dist * k)); };
   canvas.addEventListener('wheel', e => { e.preventDefault(); if (e.shiftKey && g.phase === 'aim') g.setPower(g.power - Math.sign(e.deltaY || e.deltaX) * 0.02); else zoom(Math.exp(Math.sign(e.deltaY) * 0.09)); }, { passive: false });
 
-  // ---- Carom3D usulü fare: Ctrl vuruş, Shift ince nişan, V falso. Düğmeye basmak gerekmez.
-  let px = NaN, py = NaN, spent = false; const fine = matchMedia('(pointer:fine)').matches; const cur = (n: string) => { document.body.style.cursor = n; canvas.style.cursor = n || 'default'; };
+  // ---- Carom3D usulü fare: Ctrl vuruş, Ctrl + sol tuş vuruş noktası, Shift ince nişan, V falso. Düğmeye basmak gerekmez.
+  let px = NaN, py = NaN, spent = false, tipDrag = false; const fine = matchMedia('(pointer:fine)').matches; const cur = (n: string) => { document.body.style.cursor = n; canvas.style.cursor = n || 'default'; };
   const lose = () => { px = py = NaN; };
   addEventListener('pointermove', e => {
     if (e.pointerType !== 'mouse') return; if (!e.ctrlKey) { spent = false; if (g.man) g.manEnd(); }
     if (g.phase !== 'aim' || dlg.open) { px = e.clientX; py = e.clientY; return; }
     if (e.ctrlKey && !g.man && !spent && g.canShoot) { g.manBegin(); if (g.man) cur('none'); }
+    if (g.man && e.buttons & 6) { px = e.clientX; py = e.clientY; g.manRest(); return; } // sağ tuş: bakış
+    if (g.man && e.buttons & 1) { if (!Number.isNaN(px)) g.setSpin(g.a + (e.clientX - px) * 0.006, g.b - (e.clientY - py) * 0.006); px = e.clientX; py = e.clientY; tipDrag = true; e.stopImmediatePropagation(); return; }
     if (g.man) {
+      if (tipDrag) { tipDrag = false; g.manRest(); }
       const L = e.getCoalescedEvents?.() ?? []; for (const q of L.length ? L : [e]) { if (!Number.isNaN(py)) g.manMove(q.clientY - py, q.timeStamp); px = q.clientX; py = q.clientY; if (!g.man) { spent = true; cur(''); break; } }
       px = e.clientX; py = e.clientY; e.stopImmediatePropagation(); return;
     }
@@ -180,7 +211,7 @@ function ui(g: Game) {
   });
   addEventListener('keyup', e => { held.delete(e.code); if (e.key === 'Control') { spent = false; g.manEnd(); } if (['Control', 'Shift', 'v', 'V'].includes(e.key)) cur(''); if (e.code === 'Space' && g.charge >= 0) { const p = Math.max(0.02, g.charge); g.charge = -1; g.shoot(p); drawPower(); } if (e.code === 'KeyF') g.fast = false; });
   addEventListener('blur', () => { held.clear(); g.charge = -1; g.manEnd(); spent = false; cur(''); });
-  let lt = performance.now(); const keys = () => { const n = performance.now(), dt = Math.min(0.05, (n - lt) / 1000); lt = n; if (g.phase === 'aim' && !dlg.open && held.size) { const f = held.has('ShiftLeft') || held.has('ShiftRight') ? 0.2 : 1, H = (c: string) => (held.has(c) ? 1 : 0); const q = H('ArrowRight') - H('ArrowLeft'); if (q) g.aim(q * dt * 0.16 * f); const w = H('ArrowUp') - H('ArrowDown'); if (w) g.setPower(g.power + w * dt * 0.35 * f); const sx = H('KeyD') - H('KeyA'), sy = H('KeyW') - H('KeyS'); if (sx || sy) g.setSpin(g.a + sx * dt * 0.55 * f, g.b + sy * dt * 0.55 * f); const el = H('KeyE') - H('KeyQ'); if (el) g.setElev(Math.max(g.extra, el > 0 ? g.theta : 0) + el * dt * 0.7 * f); } requestAnimationFrame(keys); }; requestAnimationFrame(keys);
+  let lt = performance.now(); const keys = () => { const n = performance.now(), dt = Math.min(0.05, (n - lt) / 1000); lt = n; if (g.phase === 'aim' && !dlg.open && held.size) { const f = held.has('ShiftLeft') || held.has('ShiftRight') ? 0.2 : 1, H = (c: string) => (held.has(c) ? 1 : 0); const q = H('ArrowRight') - H('ArrowLeft'); if (q) g.aim(q * dt * 0.16 * f); const w = H('ArrowUp') - H('ArrowDown'); if (w) g.setPower(g.power + w * dt * 0.35 * f); const sx = H('KeyD') - H('KeyA'), sy = H('KeyW') - H('KeyS'); if (sx || sy) g.setSpin(g.a + sx * dt * 0.55 * f, g.b + sy * dt * 0.55 * f); const el = H('KeyE') - H('KeyQ'); if (el) g.setElev(Math.max(g.extra, el > 0 ? g.theta : 0) + el * dt * 0.7 * f); } zooms(); requestAnimationFrame(keys); }; requestAnimationFrame(keys);
   document.addEventListener('fullscreenchange', () => document.querySelectorAll('#q9 button').forEach((b, i) => b.setAttribute('aria-pressed', String((i === 0) === !!document.fullscreenElement))));
   addEventListener('resize', () => g.gfx.resize(innerWidth, innerHeight)); document.addEventListener('visibilitychange', () => { if (document.hidden) g.snd.rolling(0); });
 
@@ -201,7 +232,7 @@ function ui(g: Game) {
     else if (R instanceof NineBall) for (let i = 1; i <= 9; i++) h += `<u class="${i > 8 ? 's' : ''} ${g.st.on[i] ? '' : 'off'}" style="--c:${R.balls[i].color}"></u>`;
     else if (R instanceof Snooker && R.phase === 'color' && !g.isAI()) for (let k = 1; k <= 6; k++) { const i = R.reds + k; h += `<button data-i="${i}" title="${R.balls[i].label} (${k + 1})" aria-label="${R.balls[i].label}" aria-pressed="${R.nominated === i}" style="--c:${R.balls[i].color}"></button>`; }
     c.innerHTML = h; c.querySelectorAll('button').forEach(b => (b.onclick = () => { const i = +b.dataset.i!; g.nominate(i); g.aimAt(g.st.pos[i * 3], g.st.pos[i * 3 + 2]); }));
-    $('hint').textContent = g.phase === 'think' ? 'Rakip düşünüyor' : g.phase === 'replay' ? 'Tekrar gösterimi, çıkmak için dokun' : g.phase === 'run' ? `${g.lastSpeed.toFixed(1).replace('.', ',')} m/s` : g.man ? 'Fareyi geri çek, sonra ileri it' : R.status(g.st); $('tip').hidden = !(fine && g.phase === 'aim' && !g.man && g.manual < 3); $('bands').hidden = !(R instanceof Carom && R.need > 0);
+    $('hint').textContent = g.phase === 'think' ? 'Rakip düşünüyor' : g.phase === 'replay' ? 'Tekrar gösterimi, çıkmak için dokun' : g.phase === 'run' ? `${g.lastSpeed.toFixed(1).replace('.', ',')} m/s` : g.man ? 'Fareyi geri çek, sonra ileri it' : R.status(g.st); const tip = $('tip'), ot = ['think', 'aiaim'].includes(g.phase); tip.hidden = !fine || !(g.phase === 'aim' && !g.man && g.manual < 3 || ot && g.looked < 2); tip.innerHTML = ot ? '<kbd>Sağ tuş</kbd> bakış açısı <kbd>Tekerlek</kbd> yakınlaştır' : '<kbd>Ctrl</kbd> + fare: vuruş <kbd>Ctrl</kbd> + sol tuş: vuruş noktası <kbd>Shift</kbd> + fare: ince nişan'; $('bands').hidden = !(R instanceof Carom && R.need > 0);
     if (R instanceof Carom) $('bands').querySelectorAll('i').forEach((q, i) => ((q as HTMLElement).hidden = i >= R.need));
     const ask = $('ask'); if (R instanceof Snooker && R.canPutBack && g.phase === 'aim' && g.cfg.opp !== 'solo') { ask.hidden = false; ask.innerHTML = '<span>Rakip faul yaptı</span><button id="a-back">Ona tekrar oynat</button>'; btn('a-back', () => g.putBack()); } else ask.hidden = true;
   };
@@ -211,7 +242,7 @@ function ui(g: Game) {
     if (p === 'run' || aim || p === 'think') { const b = $('bands'); b.classList.remove('ok'); b.querySelectorAll('i').forEach(i => i.classList.remove('on')); } score();
   };
   return {
-    score, phase, spin: drawSpin, power: drawPower, elev: drawElev, saved: () => {},
+    score, phase, spin: drawSpin, power: drawPower, elev: drawElev, near: drawNear, saved: () => {},
     toast(t: string, sub = '', foul = false, ms = 1400) { const el = $('toast'); el.textContent = t; if (sub) { const s = document.createElement('small'); s.textContent = sub; el.append(s); } el.className = 'show' + (foul ? ' foul' : ''); clearTimeout(toastT); toastT = window.setTimeout(() => (el.className = foul ? 'foul' : ''), ms); },
     bands(n: number, ok: boolean) { const b = $('bands'); b.querySelectorAll('i').forEach((q, i) => q.classList.toggle('on', i < n)); b.classList.toggle('ok', ok); },
     over(w: number) { setTimeout(() => { open(`<h2>${g.cfg.opp === 'ai' ? (w === 0 ? 'Kazandın' : 'Kaybettin') : esc(g.names[w]) + ' kazandı'}</h2>${statTable()}<div class="btns"><button class="pri" id="d-re">Rövanş</button><button id="d-rp">Son vuruşu izle</button><button id="d-menu">Ana menü</button></div>`); btn('d-re', () => { dlg.close(); g.start({ ...g.cfg }); }); btn('d-rp', () => { dlg.close(); g.replay(); }); btn('d-menu', () => { dlg.close(); g.toMenu(); }); }, 1200); },

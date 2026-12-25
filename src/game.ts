@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { Gfx, type ClothName, type Quality } from './render/gfx';
-import { Rig } from './camera';
+import { Rig, type Orbit } from './camera';
 import { Sound } from './audio';
 import { Sim, cloneState, type BallState, type Shot, type Timeline } from './physics/sim';
 import { minElevation } from './physics/cue';
@@ -15,7 +15,7 @@ export interface Settings { quality: Quality; guide: Guide; trails: boolean; spo
 type Phase = 'menu' | 'aim' | 'think' | 'aiaim' | 'stroke' | 'run' | 'after' | 'over' | 'replay';
 
 export interface Hooks {
-  score(): void; toast(t: string, sub?: string, foul?: boolean, ms?: number): void; phase(): void; spin(): void; power(): void; elev(): void; bands(n: number, ok: boolean): void; over(w: number): void; saved(): void;
+  score(): void; toast(t: string, sub?: string, foul?: boolean, ms?: number): void; phase(): void; spin(): void; power(): void; elev(): void; near(): void; bands(n: number, ok: boolean): void; over(w: number): void; saved(): void;
 }
 const V3 = THREE.Vector3;
 const TRAIL: Record<string, number[]> = {};
@@ -35,6 +35,10 @@ export class Game {
   placing = -1; badPlace = false; private camSaved: Rig['mode'] = 'istaka'; private followT = 0; private startP = new V3(); private menuA = 0.4; private ftAvg = 16; private ftN = 0; private charDir = 1;
   /** Elle vuruş (Ctrl + fare): gap ıstaka ucunun topa uzaklığı, show ekranda yumuşatılmış hali, v anlık ileri hız */
   man: { gap: number; show: number; hist: [number, number][]; v: number } | null = null; manual = 0; lastSpeed = 0;
+  /** Elle bakış: sağ tuşla döndürülen kamera. Rakibin sırasında son bırakılan açı hatırlanır. */
+  view: Orbit | null = null; private oppView: Orbit | null = null; looking = false; looked = 0;
+  /** İlk değilecek top: s, topun merkezi bilye yolunun ne kadar sağında (-1..1, 1 = teğet); banks, oraya kadarki bant */
+  near: { i: number; s: number; banks: number } | null = null;
   dragBall = -1; private lift = 0; private slow = 0;
 
   constructor(canvas: HTMLCanvasElement) {
@@ -78,7 +82,7 @@ export class Game {
       this.st = { pos: Float64Array.from(s.pos), q: Float64Array.from(s.q), on: Uint8Array.from(s.on) }; this.undo = []; this.last = null; this.mountTable(); this.enter(); return true;
     } catch { store.set('ist.match', null); return false; }
   }
-  private enter() { this.rig.mode = 'istaka'; this.rig.yawOff = 0; this.outcome = null; this.gfx.post.dof = false; this.board(); this.hooks.score(); this.beginTurn(true); }
+  private enter() { this.resetView(); this.rig.mode = 'istaka'; this.rig.yawOff = 0; this.outcome = null; this.gfx.post.dof = false; this.board(); this.hooks.score(); this.beginTurn(true); }
   save() { if (this.rules.over !== null || this.phase === 'menu') { store.set('ist.match', null); return; } store.set('ist.match', { cfg: this.cfg, r: dumpRules(this.rules), pos: [...this.st.pos], q: [...this.st.q].map(v => +v.toFixed(5)), on: [...this.st.on], names: this.names }); }
   toMenu() { this.reqId++; this.phase = 'menu'; this.snd.rolling(0); this.gfx.trails.clear(); this.gfx.trails.commit(); this.preview(); this.hooks.phase(); }
   isAI() { return this.cfg.opp === 'ai' && this.rules.turn === 1; }
@@ -87,6 +91,7 @@ export class Game {
   private beginTurn(first = false) {
     this.man = null; this.a = 0; this.b = this.rules instanceof Carom ? 0.2 : 0.1; this.extra = 0; this.charge = -1; this.call = -1; this.callLock = false; this.nomLock = false; this.dirty = true; this.fast = false; this.placing = -1; this.badPlace = false;
     const c = this.rules.cueBall(), R = this.rules; this.pose(); this.gfx.poseCue(false);
+    this.view = this.isAI() ? this.oppView : this.looking ? this.view : null;
     if (this.isAI()) {
       this.phase = 'think'; this.thinkT = 0; this.hooks.phase();
       const id = ++this.reqId, seed = Math.floor(this.rnd() * 1e9);
@@ -165,8 +170,17 @@ export class Game {
   putBack() { if (!(this.rules instanceof Snooker) || !this.rules.canPutBack || this.phase !== 'aim') return; this.rules.putBack(); this.hooks.score(); this.beginTurn(); }
   concede() { if (this.rules instanceof Snooker && this.cfg.opp !== 'solo') { const w = this.rules.concede(this.isAI() ? 1 - this.rules.turn : this.rules.turn); if (w !== null) { this.phase = 'over'; store.set('ist.match', null); this.hooks.phase(); this.hooks.over(w); } else { this.st = this.rules.rack(this.rnd); this.reqId++; this.hooks.score(); this.beginTurn(); } } }
   rackAgain() { if (this.cfg.opp !== 'solo') return; this.rules = makeRules(this.cfg.mode, { target: 1e6, reds: this.cfg.reds }); this.st = this.rules.rack(this.rnd); this.gfx.trails.clear(); this.gfx.trails.commit(); this.hooks.score(); this.beginTurn(); }
-  replay() { if (!this.last || !['aim', 'after', 'over'].includes(this.phase)) return; this.back = this.phase; this.phase = 'replay'; this.replayT = -0.4; this.evI = 0; this.t = 0; this.gfx.guides.clear(); this.gfx.guides.commit(); this.gfx.poseCue(false); this.hooks.phase(); }
-  endReplay() { if (this.phase !== 'replay') return; this.phase = this.back; this.snd.rolling(0); this.pose(); this.gfx.post.dof = false; this.dirty = true; this.hooks.phase(); if (this.phase === 'over') this.hooks.over(this.rules.over ?? 0); }
+  replay() { if (!this.last || !['aim', 'after', 'over'].includes(this.phase)) return; this.view = null; this.back = this.phase; this.phase = 'replay'; this.replayT = -0.4; this.evI = 0; this.t = 0; this.gfx.guides.clear(); this.gfx.guides.commit(); this.gfx.poseCue(false); this.hooks.phase(); }
+  endReplay() { if (this.phase !== 'replay') return; this.phase = this.back; this.view = null; this.snd.rolling(0); this.pose(); this.gfx.post.dof = false; this.dirty = true; this.hooks.phase(); if (this.phase === 'over') this.hooks.over(this.rules.over ?? 0); }
+
+  // ------------------------------------------------------------- elle bakış
+  /** Kamerayı masanın etrafında döndürür (piksel). Kendi nişanın dışındaki her anda çalışır. */
+  look(dx: number, dy: number) { const v = (this.view ??= this.rig.grab()); v.yaw += dx * 0.005; v.pitch = Math.max(0.11, Math.min(1.45, v.pitch + dy * 0.004)); if (this.phase !== 'replay' && this.phase !== 'aim') this.oppView = v; }
+  lookZoom(k: number) { const v = (this.view ??= this.rig.grab()); v.dist = Math.max(0.7, Math.min(5, v.dist * k)); if (this.phase !== 'replay' && this.phase !== 'aim') this.oppView = v; }
+  lookEnd() { if (this.looking) this.looked++; this.looking = false; if (this.phase === 'aim') this.view = null; }
+  resetView() { this.view = this.oppView = null; this.looking = false; }
+  /** Vuruş noktası ayarlanırken biriken fare hızı vuruşa karışmasın */
+  manRest() { if (this.man) { this.man.hist = []; this.man.v = 0; } }
 
   // ------------------------------------------------------------- nişan
   aim(d: number) { if (this.phase !== 'aim') return; this.phi += d; this.dirty = true; }
@@ -217,14 +231,19 @@ export class Game {
     let t2: Timeline = tl; if (!full && hit >= 0) { t2 = sim.run({ record: true, maxT: hitT + (this.set.guide === 'uzun' ? 0.9 : 0.35) }); }
     this.pv = { tl, hit, hitT };
     if (R instanceof Snooker && R.phase === 'color' && !this.nomLock && hit > 0 && R.targets(this.st).includes(hit) && R.nominated !== hit) { R.nominated = hit; this.hooks.score(); }
-    let obDir: number[] | null = null;
-    if (hit >= 0) { const f = tl.frames, k = tl.times.findIndex(t => t >= hitT - 1e-7), F = f[k < 0 ? f.length - 1 : k]; obDir = [F[hit * 7] - F[c * 7], F[hit * 7 + 2] - F[c * 7 + 2]]; const l = Math.hypot(obDir[0], obDir[1]); obDir[0] /= l; obDir[1] /= l; }
+    let obDir: number[] | null = null; this.near = null;
+    if (hit >= 0) { const f = tl.frames, k = tl.times.findIndex(t => t >= hitT - 1e-7), F = f[k < 0 ? f.length - 1 : k]; obDir = [F[hit * 7] - F[c * 7], F[hit * 7 + 2] - F[c * 7 + 2]]; const l = Math.hypot(obDir[0], obDir[1]); obDir[0] /= l; obDir[1] /= l;
+      // değme anındaki geliş yönü: kalınlık buna göre ölçülür
+      let ux = Math.cos(this.phi), uz = Math.sin(this.phi); for (let j = (k < 0 ? f.length : k) - 1; j >= 0; j--) { const x = F[c * 7] - f[j][c * 7], z = F[c * 7 + 2] - f[j][c * 7 + 2], m = Math.hypot(x, z); if (m > 1e-4) { ux = x / m; uz = z / m; break; } }
+      this.near = { i: hit, s: Math.max(-1, Math.min(1, ux * obDir[1] - uz * obDir[0])), banks: tl.events.filter(e => e.type === 'cushion' && e.a === c && e.t < hitT).length };
+    }
     if (R.needCall(this.st)) {
       if (!this.callLock && hit === 8 && obDir) { let bd = -2; const bx = this.st.pos[24], bz = this.st.pos[26]; for (const p of S.pockets) { const dx = p.x - bx, dz = p.z - bz, l = Math.hypot(dx, dz), q = (dx * obDir[0] + dz * obDir[1]) / l; if (q > bd) { bd = q; this.call = p.id; } } }
       for (const p of S.pockets) G.ring(p.x, p.z, p.r + 0.028, 0.003, p.id === this.call ? [2.2, 0.35, 0.3] : [0.9, 0.86, 0.7], p.id === this.call ? 1 : 0.35, S.railTop + 0.006);
     }
     if (R.hand && this.cfg.opp !== 'solo') { const x = this.st.pos[c * 3], z = this.st.pos[c * 3 + 2]; G.ring(x, z, S.R * 1.9, 0.0022, this.badPlace ? [2.4, 0.2, 0.15] : [1.6, 1.5, 1.2], 0.9, 0.0016, 0.045); }
-    if (this.badPlace) { G.commit(); return; }
+    if (this.badPlace) { this.near = null; this.hooks.near(); G.commit(); return; }
+    this.hooks.near();
     if (this.set.guide !== 'kapali') {
       const W: number[] = [1.5, 1.45, 1.25], w = 0.0016, p = this.pathOf(tl, c, 0, hit >= 0 ? hitT : 99, full ? 1e9 : 4.2);
       if (full) {
@@ -289,27 +308,27 @@ export class Game {
           if (this.badPlace || this.dragBall >= 0) this.gfx.poseCue(false); else if (this.man) { const M = this.man; M.show += (M.gap - M.show) * (1 - Math.exp(-dt * 45)); if (M.hist.length && performance.now() - M.hist[M.hist.length - 1][0] > 90 && M.v) { M.v = 0; this.hooks.power(); } this.cuePose(Math.max(0.003, M.show)); }
           else this.cuePose(0.014 + 0.003 * Math.sin(now * 1.6) + (this.charge >= 0 ? 0.05 + 0.24 * this.charge : 0));
         }
-        if (rig.mode === 'ust') rig.top(S); else if (rig.mode === 'serbest') rig.orbit(S); else if (this.phase === 'think' && this.cfg.opp === 'ai') { rig.stiff = 2.5; this.overview(0.35); } else { if (this.phase === 'aiaim') { rig.stiff = 2.5; } if (this.phase === 'aiaim') this.overview(0.5); else rig.behind(bx, bz, this.phi, S.R, S.railTop); }
+        if (this.view) this.free(); else if (rig.mode === 'ust') rig.top(S); else if (rig.mode === 'serbest') rig.orbit(); else if (this.phase === 'think' && this.cfg.opp === 'ai') { rig.stiff = 2.5; this.overview(0.35); } else { if (this.phase === 'aiaim') { rig.stiff = 2.5; } if (this.phase === 'aiaim') this.overview(0.5); else rig.behind(bx, bz, this.phi, S.R, S.railTop); }
         break;
       }
       case 'stroke': {
         const s = this.stroke; s.t += dt; if (s.t < s.pre) { this.cuePose(0.014 + (s.D - 0.014) * (0.6 + 0.4 * (s.t / s.pre)), this.shot!); } else { const u = Math.min(1, (s.t - s.pre) / s.T); this.cuePose(s.D * (1 - u * u), this.shot!); if (u >= 1) { this.startRun(); this.playEvents(0); } }
-        if (rig.mode === 'ust') rig.top(S); break;
+        if (this.view) this.free(); else if (rig.mode === 'ust') rig.top(S); break;
       }
       case 'run': {
         const sp = this.fast ? 3.2 : 1; this.t += dt * sp; this.followT += dt; const prev = this.frame.slice(); this.tl!.sample(this.t, this.frame); this.gfx.poseBalls(this.frame, this.rules.n); this.rollSound(prev, dt * sp); this.playEvents(this.t, sp); this.drawTrails(this.t);
         const f = this.followT; if (f < 0.75) { const D = 0.09 * Math.min(1, this.shot!.speed / 3), u = f < 0.12 ? -D * Math.sin((f / 0.12) * Math.PI / 2) : -D + (f - 0.12) * 1.3; this.cuePose(Math.max(-D, u), this.shot!, Math.max(0, f - 0.2) * 0.5); } else this.gfx.poseCue(false);
-        const m = this.set.shotCam; if (rig.mode === 'ust' || m === 'ust') rig.top(S); else if (rig.mode === 'serbest') rig.orbit(S); else if (m === 'genel') { rig.stiff = 2.2; if (f > 0.25) this.overview(0.4); } else if (m === 'takip') { rig.stiff = 3; const o = this.shot!.cue * 7, a = this.shot!.phi; if (this.frame[o + 1] > -0.1) rig.look(this.frame[o] - Math.cos(a) * 1.15, 0.52, this.frame[o + 2] - Math.sin(a) * 1.15, this.frame[o], 0, this.frame[o + 2], 40); }
+        const m = this.set.shotCam; if (this.view) this.free(); else if (rig.mode === 'ust' || m === 'ust') rig.top(S); else if (rig.mode === 'serbest') rig.orbit(); else if (m === 'genel') { rig.stiff = 2.2; if (f > 0.25) this.overview(0.4); } else if (m === 'takip') { rig.stiff = 3; const o = this.shot!.cue * 7, a = this.shot!.phi; if (this.frame[o + 1] > -0.1) rig.look(this.frame[o] - Math.cos(a) * 1.15, 0.52, this.frame[o + 2] - Math.sin(a) * 1.15, this.frame[o], 0, this.frame[o + 2], 40); }
         if (this.t >= this.tl!.duration) this.finish(); break;
       }
-      case 'after': { this.afterT -= dt; if (rig.mode === 'ust' || this.set.shotCam === 'ust') rig.top(S); else if (rig.mode === 'serbest') rig.orbit(S); if (this.afterT <= 0) this.next(); break; }
+      case 'after': { this.afterT -= dt; if (this.view) this.free(); else if (rig.mode === 'ust' || this.set.shotCam === 'ust') rig.top(S); else if (rig.mode === 'serbest') rig.orbit(); if (this.afterT <= 0) this.next(); break; }
       case 'over': { this.menuA += dt * 0.06; rig.stiff = 1.6; rig.look(Math.cos(this.menuA) * S.L * 0.75, 0.75, Math.sin(this.menuA) * S.L * 0.62, 0, -0.1, 0, 40); break; }
       case 'replay': {
         const L = this.last!; this.replayT += dt * (this.fast ? 1.6 : 0.62); const t = this.replayT, prev = this.frame.slice(); L.tl.sample(Math.max(0, t), this.frame); this.gfx.poseBalls(this.frame, this.rules.n); const keep = this.tl; this.tl = L.tl; if (t >= -0.02) this.playEvents(t, this.fast ? 1.6 : 0.62); this.tl = keep; this.rollSound(prev, dt * 0.62);
         if (t < 0) this.cuePose(0.2 * (t / -0.4) ** 0.5, L.shot); else this.gfx.poseCue(false);
         // sinematik kamera: alçaktan, topu izler
         const o = L.shot.cue * 7, a = L.shot.phi, cx = this.frame[o + 1] > -0.1 ? this.frame[o] : 0, cz = this.frame[o + 1] > -0.1 ? this.frame[o + 2] : 0, sd = Math.sin(a) > 0 ? -1 : 1, px = this.startP.x * 0.3 + cx * 0.35 + Math.cos(a + sd * 1.9) * 0.95, pz = cz * 0.4 + Math.sin(a + sd * 1.9) * 0.95;
-        rig.stiff = 2.4; rig.look(px, 0.30, pz, cx * 0.8 + this.moving.x * 0.2, 0.0, cz * 0.8 + this.moving.z * 0.2, 36); this.gfx.post.dof = true; this.gfx.post.focus = Math.hypot(rig.pos.x - cx, rig.pos.y, rig.pos.z - cz); this.gfx.post.aperture = 0.013;
+        rig.stiff = 2.4; rig.look(px, 0.30, pz, cx * 0.8 + this.moving.x * 0.2, 0.0, cz * 0.8 + this.moving.z * 0.2, 36); this.gfx.post.dof = !this.view; this.gfx.post.focus = Math.hypot(rig.pos.x - cx, rig.pos.y, rig.pos.z - cz); this.gfx.post.aperture = 0.013; if (this.view) this.free();
         if (t > Math.min(L.tl.duration, 14) + 0.3) this.endReplay(); break;
       }
     }
@@ -320,6 +339,7 @@ export class Game {
         else if (this.ftAvg > 27 && !this.set.picked && this.set.quality !== 'dusuk' && ++this.slow > 1 && this.phase !== 'run' && this.phase !== 'stroke') { this.slow = 0; const o: Quality[] = ['dusuk', 'orta', 'yuksek', 'ultra'], q = o[o.indexOf(this.set.quality) - 1]; this.set.quality = q; g.scale = 0.75; this.applySettings(); this.ftAvg = 16; if (this.phase !== 'menu') this.hooks.toast('', `Akıcılık için grafik "${q === 'orta' ? 'Orta' : q === 'dusuk' ? 'Düşük' : 'Yüksek'}" yapıldı. Ayarlardan değiştirebilirsin.`, false, 3000); }
          else if (this.ftAvg < 13.5 && g.scale < 1) g.setScale(Math.min(1, g.scale * 1.08)); } }
   }
+  private free() { this.rig.stiff = 16; this.rig.orbit(this.view!); }
   /** Masanın tamamını gösteren yayın açısı */
   private overview(mix: number) {
     const S = this.rules.spec, a = this.shot && this.phase !== 'think' && this.phase !== 'aiaim' ? this.shot.phi : this.phi, c = -Math.cos(a), s = -Math.sin(a), rx = S.L / 2 + 0.75, rz = S.W / 2 + 1.05, k = 1 / Math.sqrt((c / rx) ** 2 + (s / rz) ** 2);
