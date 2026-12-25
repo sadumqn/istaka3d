@@ -48,14 +48,14 @@ Bilgisayara karşı (Çırak, Usta, Şampiyon), aynı ekranda iki kişi ya da te
 | **Vuruş noktası (falso)** | <kbd>Ctrl</kbd> ve sol tuş basılı, fareyi oynat. Ya da <kbd>V</kbd> + fare, <kbd>W</kbd> <kbd>A</kbd> <kbd>S</kbd> <kbd>D</kbd> |
 | **Istaka eğimi** | <kbd>Q</kbd> <kbd>E</kbd>, masse ve zıplatma için |
 | **Faresiz vuruş** | <kbd>Boşluk</kbd> basılı tut ve bırak. Ya da gücü ayarla, <kbd>Enter</kbd> |
-| **Kamera** | <kbd>C</kbd> değiştir, <kbd>T</kbd> tepeden, tekerlek yakınlaştır, sağ tuş basılı etrafa bak. Rakip oynarken de çalışır. |
+| **Kamera** | <kbd>C</kbd> değiştir, <kbd>T</kbd> tepeden, <kbd>Y</kbd> vurduktan sonra tepeden (aç, kapat), tekerlek yakınlaştır, sağ tuş basılı etrafa bak. Rakip oynarken de çalışır. |
 | **Diğer** | <kbd>R</kbd> tekrar izle, <kbd>F</kbd> hızlandır, <kbd>Z</kbd> antrenmanda geri al, <kbd>Esc</kbd> menü |
 
 Vuruş sana sert ya da yumuşak gelirse Ayarlar'da "Ctrl vuruş sertliği" var, her farenin hassasiyeti farklı. Tarayıcıda <kbd>Ctrl</kbd> + <kbd>W</kbd> sekmeyi kapatır, o yüzden Ctrl ile oynayacaksan Windows sürümü daha rahat.
 
 ## Neler gerçek
 
-- **Fizik:** Top kayması, yuvarlanması, yan falsonun bantta açı değiştirmesi, çekme, takip, masse ve zıplatma ayrı ayrı hesaplanır. Falso verince top ıstakanın yönünden biraz sapar.
+- **Fizik:** Top kayması, yuvarlanması, yan falsonun bantta açı değiştirmesi, çekme, takip, masse ve zıplatma ayrı ayrı hesaplanır. Yan falso topu ıstakanın yönünden saptırır. Oyun bunu ıstakayı azıcık çevirerek karşılar, istersen Ayarlar'da "Falso sapması: Gerçekçi" deyip düzeltmeyi kendin yaparsın.
 - **Rakip:** Hazır vuruş listesi kullanmaz. Aynı fizik motorunda vuruş deneyip seçer, sonra seviyesi kadar hata yapar.
 - **Ses:** Kayıt dosyası yok. Topun boyuna, ağırlığına ve çarpma hızına göre o anda üretilir, tınısı gerçek kayıtların ölçümüyle ayarlandı.
 - **Görüntü:** Toplarda ışın izlemeli yansıma, lambalardan yumuşak gölge, masa çevresinde bir salon. Yukarıdaki bütün kareler oyunun içinden.
@@ -85,4 +85,4 @@ TypeScript, Three.js (WebGL2), Vite ve Electron. Birimler SI.
 - `src/game.ts`, `src/main.ts`, `src/camera.ts`: maç akışı, arayüz, kamera.
 - `electron/main.cjs`: Windows penceresi.
 
-Denemeler: `npx tsx tests/physics.ts` (sapma, çekme, masse, zıplatma), `tests/corner5.ts` (elmas sistemi), `tests/pockets.ts`, `tests/brk.ts`. Geliştirme sunucusu açıkken `node tests/match.cjs snooker cikti.png` bir maçı baştan sona oynatır, `node tests/ctrl.cjs cikti.png` fareyle vuruşu, `node tests/bakis.cjs klasor` bakışı, vuruş noktasını ve kalınlık göstergesini dener. `npx tsx tests/sound.ts klasor` sesleri WAV olarak yazar.
+Denemeler: `npx tsx tests/physics.ts` (sapma, çekme, masse, zıplatma), `tests/corner5.ts` (elmas sistemi), `tests/pockets.ts`, `tests/brk.ts`. Geliştirme sunucusu açıkken `node tests/match.cjs snooker cikti.png` bir maçı baştan sona oynatır, `node tests/ctrl.cjs cikti.png` fareyle vuruşu, `node tests/bakis.cjs klasor` bakışı, vuruş noktasını, kalınlık göstergesini ve falso düzeltmesini dener. `npx tsx tests/nisan.ts` falsonun nişanı ne kadar kaydırdığını ölçer. `npx tsx tests/sound.ts klasor` sesleri WAV olarak yazar.

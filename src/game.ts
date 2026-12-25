@@ -4,6 +4,7 @@ import { Rig, type Orbit } from './camera';
 import { Sound } from './audio';
 import { Sim, cloneState, type BallState, type Shot, type Timeline } from './physics/sim';
 import { minElevation } from './physics/cue';
+import { compensate } from './physics/aim';
 import { makeRules, rng, Carom, EightBall, NineBall, Snooker, type ModeId, type Rules, type Outcome } from './rules/rules';
 import { dumpRules, loadRules, think, LEVELS, type Decision } from './ai/ai';
 import AIWorker from './ai/worker?worker&inline';
@@ -11,7 +12,7 @@ import AIWorker from './ai/worker?worker&inline';
 export type Opp = 'ai' | 'human' | 'solo';
 export interface Cfg { mode: ModeId; opp: Opp; level: number; target: number; reds: number; cloth: ClothName }
 export type Guide = 'kapali' | 'kisa' | 'uzun' | 'tam';
-export interface Settings { quality: Quality; guide: Guide; trails: boolean; spots: boolean; volume: number; shotCam: 'genel' | 'takip' | 'sabit' | 'ust'; auto: boolean; sens: number; stroke: number; picked?: boolean }
+export interface Settings { quality: Quality; guide: Guide; trails: boolean; spots: boolean; volume: number; shotCam: 'genel' | 'takip' | 'sabit' | 'ust'; auto: boolean; sens: number; stroke: number; comp: boolean; picked?: boolean }
 type Phase = 'menu' | 'aim' | 'think' | 'aiaim' | 'stroke' | 'run' | 'after' | 'over' | 'replay';
 
 export interface Hooks {
@@ -25,13 +26,14 @@ export { store };
 export class Game {
   gfx: Gfx; rig: Rig; snd = new Sound(); hooks!: Hooks;
   cfg: Cfg = { mode: 'uc-bant', opp: 'ai', level: 1, target: 15, reds: 15, cloth: 'mavi' };
-  set: Settings = { quality: 'yuksek', guide: 'uzun', trails: true, spots: true, volume: 0.8, shotCam: 'genel', auto: true, sens: 1, stroke: 1 };
+  set: Settings = { quality: 'yuksek', guide: 'uzun', trails: true, spots: true, volume: 0.8, shotCam: 'genel', auto: true, sens: 1, stroke: 1, comp: true };
   rules!: Rules; st!: BallState; phase: Phase = 'menu'; names: [string, string] = ['Sen', 'Bilgisayar'];
-  phi = 0; a = 0; b = 0.15; theta = 0; extra = 0; power = 0.45; charge = -1; call = -1; callLock = false; nomLock = false;
+  /** phi: nişan yönü. cor: falso sapmasını karşılamak için ıstakanın buna eklenen dönüşü */
+  phi = 0; cor = 0; a = 0; b = 0.15; theta = 0; extra = 0; power = 0.45; charge = -1; call = -1; callLock = false; nomLock = false;
   tl: Timeline | null = null; private t = 0; private evI = 0; private frame!: Float32Array; private shot: Shot | null = null; private stroke = { t: 0, T: 0, D: 0, pre: 0 }; private outcome: Outcome | null = null; private afterT = 0;
   private worker: Worker | null = null; private reqId = 0; private ai: { from: number; to: number; t: number; d: Decision; pw: number } | null = null; private thinkT = 0;
   private dirty = true; private pv: { tl: Timeline; hit: number; hitT: number } | null = null; private rnd = rng((Date.now() & 0xfffffff) >>> 0);
-  fast = false; private undo: { st: BallState; r: Record<string, unknown>; }[] = []; private last: { tl: Timeline; shot: Shot; st: BallState } | null = null; private replayT = 0; private back: Phase = 'aim'; private bandN = 0; private bandHit = new Set<number>();
+  fast = false; private undo: { st: BallState; r: Record<string, unknown>; }[] = []; private last: { tl: Timeline; shot: Shot; st: BallState; aim: number } | null = null; private replayT = 0; private back: Phase = 'aim'; private bandN = 0; private bandHit = new Set<number>();
   placing = -1; badPlace = false; private camSaved: Rig['mode'] = 'istaka'; private followT = 0; private startP = new V3(); private menuA = 0.4; private ftAvg = 16; private ftN = 0; private charDir = 1;
   /** Elle vuruş (Ctrl + fare): gap ıstaka ucunun topa uzaklığı, show ekranda yumuşatılmış hali, v anlık ileri hız */
   man: { gap: number; show: number; hist: [number, number][]; v: number } | null = null; manual = 0; lastSpeed = 0;
@@ -89,7 +91,7 @@ export class Game {
   get canShoot() { return this.phase === 'aim' && this.placing < 0 && !this.badPlace; }
 
   private beginTurn(first = false) {
-    this.man = null; this.a = 0; this.b = this.rules instanceof Carom ? 0.2 : 0.1; this.extra = 0; this.charge = -1; this.call = -1; this.callLock = false; this.nomLock = false; this.dirty = true; this.fast = false; this.placing = -1; this.badPlace = false;
+    this.man = null; this.cor = 0; this.a = 0; this.b = this.rules instanceof Carom ? 0.2 : 0.1; this.extra = 0; this.charge = -1; this.call = -1; this.callLock = false; this.nomLock = false; this.dirty = true; this.fast = false; this.placing = -1; this.badPlace = false;
     const c = this.rules.cueBall(), R = this.rules; this.pose(); this.gfx.poseCue(false);
     this.view = this.isAI() ? this.oppView : this.looking ? this.view : null;
     if (this.isAI()) {
@@ -121,8 +123,10 @@ export class Game {
   shoot(p = this.power) {
     if (!this.canShoot) return;
     if (this.rules.needCall(this.st) && this.call < 0) { this.hooks.toast('Cep seç', 'Siyahın gideceği cebe dokun', false, 1500); return; }
-    this.fire({ cue: this.rules.cueBall(), phi: this.phi, theta: this.theta, a: this.a, b: this.b, speed: this.speedOf(p) }, p);
+    this.fire(this.aimed(this.speedOf(p)), p);
   }
+  /** Nişana göre vuruş. Falso düzeltmesi açıksa ıstaka, bilye nişan alınan yere değecek kadar döner. */
+  private aimed(speed: number): Shot { const s: Shot = { cue: this.rules.cueBall(), phi: this.phi, theta: this.theta, a: this.a, b: this.b, speed }; this.cor = this.set.comp ? compensate(this.rules.spec, this.st, s) : 0; s.phi += this.cor; return s; }
   /** Fare hızını (piksel/sn) ıstaka hızına çevirir. Yavaşta hassas, sertte açılış gücüne yeter. */
   strokeSpeed(u: number) { return Math.max(0.12, Math.min(this.rules.spec.phys.maxCue, 2 * Math.pow(Math.max(0, u * this.set.stroke) / 1500, 1.12))); }
   powerOf(v: number) { return Math.pow(Math.max(0, v - 0.12) / (this.rules.spec.phys.maxCue - 0.12), 1 / 1.45); }
@@ -139,17 +143,17 @@ export class Game {
     if (M.v < 60) { M.gap = 0.002; return; }
     if (this.rules.needCall(this.st) && this.call < 0) { this.manEnd(); this.hooks.toast('Cep seç', 'Siyahın gideceği cebe dokun', false, 1500); return; }
     if (this.dirty) this.refreshGuide();
-    const v = this.strokeSpeed(M.v); this.power = this.powerOf(v); this.man = null; this.manual++; this.fire({ cue: this.rules.cueBall(), phi: this.phi, theta: this.theta, a: this.a, b: this.b, speed: v }, this.power, true);
+    const v = this.strokeSpeed(M.v); this.power = this.powerOf(v); this.man = null; this.manual++; this.fire(this.aimed(v), this.power, true);
   }
   private fire(s: Shot, p: number, direct = false) {
     this.lastSpeed = s.speed; this.snd.unlock(); this.shot = s; this.charge = -1; if (this.cfg.opp === 'solo') { this.undo.push({ st: cloneState(this.st), r: dumpRules(this.rules) }); if (this.undo.length > 40) this.undo.shift(); }
     const sim = new Sim(this.rules.spec, this.rules.n); sim.load(this.st); sim.strike(s);
-    this.tl = sim.run({ record: true }); this.last = { tl: this.tl, shot: s, st: cloneState(this.st) };
+    this.tl = sim.run({ record: true }); this.last = { tl: this.tl, shot: s, st: cloneState(this.st), aim: this.phi };
     const D = 0.05 + 0.24 * p; this.stroke = direct ? { t: 0, T: 0.001, D: 0.004, pre: 0 } : { t: 0, T: Math.max(0.07, Math.min(0.3, (2 * D) / Math.max(0.6, s.speed))), D, pre: 0.10 };
     this.phase = 'stroke'; this.gfx.guides.clear(); this.gfx.guides.commit(); const c = s.cue; this.startP.set(this.st.pos[c * 3], 0, this.st.pos[c * 3 + 2]);
     this.hooks.phase();
   }
-  private startRun() { this.t = 0; this.evI = 0; this.bandN = 0; this.bandHit.clear(); this.followT = 0; this.phase = 'run'; this.camSaved = this.rig.mode; this.gfx.trails.clear(); this.hooks.phase(); }
+  private startRun() { if (this.set.shotCam === 'ust' && !this.looking) this.view = null; this.t = 0; this.evI = 0; this.bandN = 0; this.bandHit.clear(); this.followT = 0; this.phase = 'run'; this.camSaved = this.rig.mode; this.gfx.trails.clear(); this.hooks.phase(); }
 
   private finish() {
     const o = this.rules.apply(this.tl!, this.st, this.call); this.st = o.state; this.outcome = o; this.snd.rolling(0);
@@ -166,7 +170,7 @@ export class Game {
     if (o.rackOver !== null) { this.st = this.rules.rack(this.rnd); this.gfx.trails.clear(); this.gfx.trails.commit(); }
     this.hooks.score(); this.board(); this.save(); this.hooks.saved(); this.beginTurn();
   }
-  undoShot() { if (this.cfg.opp !== 'solo' || !this.undo.length || !['aim', 'after'].includes(this.phase)) return; const u = this.undo.pop()!; this.rules = loadRules(this.cfg.mode, { target: 1e6, reds: this.cfg.reds }, u.r); this.st = u.st; this.gfx.trails.clear(); this.gfx.trails.commit(); const p = this.phi, pw = this.power, a = this.a, b = this.b; this.beginTurn(); this.phi = this.last?.shot.phi ?? p; this.a = this.last?.shot.a ?? a; this.b = this.last?.shot.b ?? b; this.power = pw; this.hooks.score(); this.hooks.spin(); this.hooks.power(); }
+  undoShot() { if (this.cfg.opp !== 'solo' || !this.undo.length || !['aim', 'after'].includes(this.phase)) return; const u = this.undo.pop()!; this.rules = loadRules(this.cfg.mode, { target: 1e6, reds: this.cfg.reds }, u.r); this.st = u.st; this.gfx.trails.clear(); this.gfx.trails.commit(); const p = this.phi, pw = this.power, a = this.a, b = this.b; this.beginTurn(); this.phi = this.last?.aim ?? p; this.a = this.last?.shot.a ?? a; this.b = this.last?.shot.b ?? b; this.power = pw; this.hooks.score(); this.hooks.spin(); this.hooks.power(); }
   putBack() { if (!(this.rules instanceof Snooker) || !this.rules.canPutBack || this.phase !== 'aim') return; this.rules.putBack(); this.hooks.score(); this.beginTurn(); }
   concede() { if (this.rules instanceof Snooker && this.cfg.opp !== 'solo') { const w = this.rules.concede(this.isAI() ? 1 - this.rules.turn : this.rules.turn); if (w !== null) { this.phase = 'over'; store.set('ist.match', null); this.hooks.phase(); this.hooks.over(w); } else { this.st = this.rules.rack(this.rnd); this.reqId++; this.hooks.score(); this.beginTurn(); } } }
   rackAgain() { if (this.cfg.opp !== 'solo') return; this.rules = makeRules(this.cfg.mode, { target: 1e6, reds: this.cfg.reds }); this.st = this.rules.rack(this.rnd); this.gfx.trails.clear(); this.gfx.trails.commit(); this.hooks.score(); this.beginTurn(); }
@@ -175,9 +179,13 @@ export class Game {
 
   // ------------------------------------------------------------- elle bakış
   /** Kamerayı masanın etrafında döndürür (piksel). Kendi nişanın dışındaki her anda çalışır. */
-  look(dx: number, dy: number) { const v = (this.view ??= this.rig.grab()); v.yaw += dx * 0.005; v.pitch = Math.max(0.11, Math.min(1.45, v.pitch + dy * 0.004)); if (this.phase !== 'replay' && this.phase !== 'aim') this.oppView = v; }
-  lookZoom(k: number) { const v = (this.view ??= this.rig.grab()); v.dist = Math.max(0.7, Math.min(5, v.dist * k)); if (this.phase !== 'replay' && this.phase !== 'aim') this.oppView = v; }
+  look(dx: number, dy: number) { const v = (this.view ??= this.rig.grab()); v.yaw += dx * 0.005; v.pitch = Math.max(0.11, Math.min(1.45, v.pitch + dy * 0.004)); this.keepView(v); }
+  lookZoom(k: number) { const v = (this.view ??= this.rig.grab()); v.dist = Math.max(0.7, Math.min(5, v.dist * k)); this.keepView(v); }
   lookEnd() { if (this.looking) this.looked++; this.looking = false; if (this.phase === 'aim') this.view = null; }
+  /** Vurduktan sonra tepeden kamera: açar, kapatınca önceki seçime döner */
+  toggleTop(): boolean { const on = this.set.shotCam !== 'ust'; if (on) { this.prevCam = this.set.shotCam; if (['stroke', 'run', 'after'].includes(this.phase)) this.view = null; } this.set.shotCam = on ? 'ust' : this.prevCam; this.applySettings(); return on; }
+  private prevCam: Settings['shotCam'] = 'genel';
+  private keepView(v: Orbit) { if (!['replay', 'aim'].includes(this.phase) && !(this.set.shotCam === 'ust' && ['run', 'after'].includes(this.phase))) this.oppView = v; }
   resetView() { this.view = this.oppView = null; this.looking = false; }
   /** Vuruş noktası ayarlanırken biriken fare hızı vuruşa karışmasın */
   manRest() { if (this.man) { this.man.hist = []; this.man.v = 0; } }
@@ -203,7 +211,7 @@ export class Game {
   private pose() { const s = this.st; for (let i = 0; i < this.rules.n; i++) { const o = i * 7; this.frame[o] = s.pos[i * 3]; this.frame[o + 1] = s.on[i] ? this.rules.spec.R : -1; this.frame[o + 2] = s.pos[i * 3 + 2]; for (let k = 0; k < 4; k++) this.frame[o + 3 + k] = s.q[i * 4 + k]; } this.gfx.poseBalls(this.frame, this.rules.n); }
 
   private cuePose(gap: number, s?: Shot, lift = 0) {
-    const c = s?.cue ?? this.rules.cueBall(), R = this.rules.spec.R, phi = s?.phi ?? this.phi, th = (s?.theta ?? this.theta) + lift, a = s?.a ?? this.a, b = s?.b ?? this.b;
+    const c = s?.cue ?? this.rules.cueBall(), R = this.rules.spec.R, phi = s?.phi ?? this.phi + this.cor, th = (s?.theta ?? this.theta) + lift, a = s?.a ?? this.a, b = s?.b ?? this.b;
     const src = s ? this.last!.st : this.st, ct = Math.cos(th), sn = Math.sin(th), cp = Math.cos(phi), sp = Math.sin(phi), k = Math.sqrt(Math.max(0, 1 - a * a - b * b));
     const d = new V3(ct * cp, -sn, ct * sp), r = new V3(-sp, 0, cp), u = new V3(sn * cp, ct, sn * sp);
     const p = new V3(src.pos[c * 3], R, src.pos[c * 3 + 2]).addScaledVector(r, a * R).addScaledVector(u, b * R).addScaledVector(d, -k * R - gap);
@@ -226,7 +234,7 @@ export class Game {
   private refreshGuide() {
     this.dirty = false; const G = this.gfx.guides, R = this.rules, S = R.spec, c = R.cueBall(); G.clear();
     this.theta = Math.max(this.minTheta(), this.extra); this.hooks.elev();
-    const full = this.set.guide === 'tam', sim = new Sim(S, R.n); sim.load(this.st); sim.strike({ cue: c, phi: this.phi, theta: this.theta, a: this.a, b: this.b, speed: this.speedOf(this.power) });
+    const full = this.set.guide === 'tam', sim = new Sim(S, R.n); sim.load(this.st); sim.strike(this.aimed(this.speedOf(this.power)));
     let hit = -1, hitT = -1; sim.run; const tl = sim.run({ record: true, maxT: full ? 14 : 6, stop: e => { if (e.type === 'ball' && hit < 0 && (e.a === c || e.b === c)) { hit = e.a === c ? e.b : e.a; hitT = e.t; return !full; } return false; } });
     let t2: Timeline = tl; if (!full && hit >= 0) { t2 = sim.run({ record: true, maxT: hitT + (this.set.guide === 'uzun' ? 0.9 : 0.35) }); }
     this.pv = { tl, hit, hitT };
