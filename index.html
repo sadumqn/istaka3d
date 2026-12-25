@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<title>Istaka 3D</title>
+<meta name="claude:search" content="Üç boyutlu bilardo oyunu: üç bant, tek bant, serbest karambol, dört top, 8 top, 9 top ve snooker. Bilgisayara karşı, iki kişi aynı ekranda veya antrenman olarak oynanır. Gerçekçi falso, masse ve bant fiziği, ışın izlemeli yansımalar, karanlık bir bilardo salonu. A 3D billiards, carom, pool and snooker game in Turkish.">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+<link rel="stylesheet" href="/src/ui/style.css">
+</head>
+<body>
+<canvas id="gl" aria-label="Bilardo masası"></canvas>
+
+<div id="load"><h1>Istaka 3D</h1><p id="loadmsg">Salon hazırlanıyor</p><div class="bar"><i id="loadbar"></i></div></div>
+
+<section id="menu" hidden aria-label="Ana menü">
+  <div class="top"><h1>Istaka 3D</h1><div class="lnk"><button id="m-set">Ayarlar</button><button id="m-help">Nasıl oynanır</button></div></div>
+  <nav id="modes" aria-label="Oyun türü"></nav>
+  <p id="mdesc"></p>
+  <div class="row"><span>Rakip</span><div class="seg" id="s-opp"></div></div>
+  <div class="row" id="r-lv"><span>Seviye</span><div class="seg" id="s-lv"></div></div>
+  <div class="row" id="r-tg"><span id="tgl">Hedef</span><div class="seg" id="s-tg"></div></div>
+  <div class="row" id="r-rd"><span>Kırmızı</span><div class="seg" id="s-rd"></div></div>
+  <div class="row"><span>Çuha</span><div class="seg sw" id="s-cl"></div></div>
+  <div class="go"><button id="start" class="pri">Oyuna başla</button><button id="resume" hidden>Kaldığın maça dön</button></div>
+</section>
+
+<div id="hud" hidden>
+  <header id="score">
+    <div class="pl" id="p0"><b></b><small></small><strong>0</strong></div>
+    <div class="mid" id="mid"></div>
+    <div class="pl r" id="p1"><strong>0</strong><small></small><b></b></div>
+  </header>
+  <div id="sub"><span id="hint"></span><span id="bands" hidden><i></i><i></i><i></i></span><span id="chips"></span></div>
+  <div id="tools">
+    <button id="b-menu" title="Menü (Esc)" aria-label="Menü"><svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
+    <button id="b-cam" title="Kamera değiştir (C)" aria-label="Kamera değiştir"><svg viewBox="0 0 24 24"><path d="M3 8h11v9H3zM14 11l6-3v9l-6-3"/></svg></button>
+    <button id="b-top" title="Tepeden bakış (T)" aria-label="Tepeden bakış"><svg viewBox="0 0 24 24"><rect x="3" y="7" width="18" height="10" rx="1.5"/><circle cx="9" cy="12" r="1.3"/><circle cx="15" cy="12" r="1.3"/></svg></button>
+    <button id="b-rep" title="Son vuruşu tekrar izle (R)" aria-label="Tekrar izle"><svg viewBox="0 0 24 24"><path d="M5 12a7 7 0 1 0 2.2-5.1M5 4v4h4"/></svg></button>
+    <button id="b-undo" title="Vuruşu geri al (Z)" aria-label="Geri al" hidden><svg viewBox="0 0 24 24"><path d="M9 7L5 11l4 4M5 11h9a5 5 0 0 1 0 10h-3"/></svg></button>
+    <button id="b-help" title="Kontroller (H)" aria-label="Kontroller"><svg viewBox="0 0 24 24"><path d="M9 9.2a3 3 0 1 1 4.4 2.7c-.9.5-1.4 1-1.4 2.1M12 17.4v.2"/></svg></button>
+  </div>
+  <div id="ask" hidden></div>
+  <div id="toast" role="status" aria-live="polite"></div>
+  <p id="tip" hidden><kbd>Ctrl</kbd> + fare: vuruş <kbd>Shift</kbd> + fare: ince nişan <kbd>V</kbd> + fare: falso</p>
+  <div id="shot">
+    <div id="elev" class="vs" role="slider" tabindex="0" aria-label="Istaka eğimi" aria-valuemin="0" aria-valuemax="80" aria-valuenow="0"><i></i><em>Eğim 2°</em></div>
+    <div id="spin" role="application" aria-label="Vuruş noktası"><canvas id="spinc" width="240" height="240"></canvas><em id="spinl">Merkez</em></div>
+    <div id="power" class="vs" role="slider" tabindex="0" aria-label="Vuruş gücü" aria-valuemin="0" aria-valuemax="100" aria-valuenow="45"><i></i><em>%45</em></div>
+    <button id="fire" class="pri">Vur</button>
+  </div>
+  <button id="fast" hidden>Hızlandır</button>
+</div>
+
+<dialog id="dlg"><div id="dlgc"></div></dialog>
+<script type="module" src="/src/main.ts"></script>
+</body>
+</html>

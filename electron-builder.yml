@@ -1,0 +1,13 @@
+appId: tr.istaka3d.oyun
+productName: Istaka 3D
+directories: { output: release, buildResources: build }
+files: [dist/index.html, electron/main.cjs, package.json, '!node_modules']
+asar: true
+compression: normal
+electronLanguages: [tr, en-US]
+npmRebuild: false
+win:
+  icon: build/icon.ico
+  signExecutable: false
+  target: [{ target: portable, arch: [x64] }]
+portable: { artifactName: "Istaka3D.exe", requestExecutionLevel: user, splashImage: build/splash.bmp }

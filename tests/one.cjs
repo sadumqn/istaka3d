@@ -1,0 +1,6 @@
+// Tek kare: node tests/one.cjs out.png w h kalite "js" [bekleme]
+const { chromium } = require('playwright'); const [, , out, w, h, q, js, ms = '1500'] = process.argv;
+(async () => { const b = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] }); const p = await b.newPage({ viewport: { width: +w, height: +h } });
+  p.on('console', m => { if (m.type() === 'error') console.log('LOG', m.text().slice(0, 600)); }); p.on('pageerror', e => console.log('ERR', e.message));
+  await p.addInitScript(q => localStorage.setItem('ist.set', JSON.stringify({ quality: q, auto: false })), q); await p.goto(process.env.URL || 'http://localhost:5199/'); await p.waitForFunction(() => window.game, null, { timeout: 60000 });
+  const r = await p.evaluate(new Function('return (async()=>{const g=window.game;const ff=async(u,n=6000)=>{const r=g.gfx.render;g.gfx.render=()=>{};let i=0;while(!u.includes(g.phase)&&i++<n){g.tick(.05,i*.05);if(g.phase==="think")await new Promise(q=>setTimeout(q,10));}g.gfx.render=r;};const adv=(n)=>{const r=g.gfx.render;g.gfx.render=()=>{};for(let i=0;i<n;i++)g.tick(.05,i*.05);g.gfx.render=r;};' + js + '})()')); if (r !== undefined) console.log(JSON.stringify(r)); await p.waitForTimeout(+ms); await p.screenshot({ path: out }); await b.close(); })();

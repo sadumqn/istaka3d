@@ -1,0 +1,32 @@
+{
+  "name": "istaka3d",
+  "version": "1.1.0",
+  "description": "Istaka 3D: gerçekçi fizikli karambol, havuz ve snooker oyunu",
+  "main": "electron/main.cjs",
+  "scripts": {
+    "dev": "vite --port 5199",
+    "build": "tsc --noEmit && vite build",
+    "check": "tsx tests/physics.ts",
+    "exe": "npm run build && electron-builder --win portable --x64 --publish never"
+  },
+  "author": "Istaka 3D",
+  "license": "ISC",
+  "dependencies": {
+    "three": "^0.180.0"
+  },
+  "devDependencies": {
+    "@fontsource-variable/sofia-sans": "^5.3.1",
+    "@fontsource-variable/sofia-sans-extra-condensed": "^5.3.1",
+    "@fontsource/sofia-sans": "^5.3.1",
+    "@fontsource/sofia-sans-extra-condensed": "^5.3.1",
+    "@types/three": "^0.180.0",
+    "electron": "^45.8.2",
+    "electron-builder": "^26.18.0",
+    "resedit": "^3.1.1",
+    "tsx": "^4.23.16",
+    "typescript": "^7.1.2",
+    "vite": "^7.3.8",
+    "vite-plugin-singlefile": "^2.3.4"
+  },
+  "private": true
+}
