@@ -13,7 +13,7 @@ Istaka 3D o hissi özleyenler için sıfırdan yazıldı. Ctrl ile vuruş aynı 
 | | Dosya | Nasıl açılır |
 |---|---|---|
 | **Windows** | [Istaka3D.exe](https://github.com/sadumqn/istaka3d/raw/main/indir/Istaka3D.exe) (103 MB) | Kurulum yok, çift tıkla. |
-| **Tarayıcı** | [Istaka3D.html](https://github.com/sadumqn/istaka3d/raw/main/indir/Istaka3D.html) (1 MB) | İndir, çift tıkla. Chrome ya da Edge önerilir. |
+| **Tarayıcı** | [Istaka3D.html](https://github.com/sadumqn/istaka3d/blob/main/indir/Istaka3D.html) (1 MB) | Açılan sayfada sağ üstteki indirme simgesine (Download raw file) bas, inen dosyaya çift tıkla. Chrome ya da Edge önerilir. |
 
 İnternet yalnız arkadaşınla online oynarken gerekir. Windows dosyası imzasız olduğu için mavi bir uyarı çıkabilir: "Ek bilgi", sonra "Yine de çalıştır". Oyun yeni çıktı, bir sorun görürsen [buraya yaz](https://github.com/sadumqn/istaka3d/issues).
 
