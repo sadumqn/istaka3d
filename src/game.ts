@@ -7,13 +7,14 @@ import { minElevation } from './physics/cue';
 import { compensate } from './physics/aim';
 import { makeRules, rng, Carom, EightBall, NineBall, Snooker, type ModeId, type Rules, type Outcome } from './rules/rules';
 import { dumpRules, loadRules, think, LEVELS, type Decision } from './ai/ai';
+import type { Msg } from './net';
 import AIWorker from './ai/worker?worker&inline';
 
-export type Opp = 'ai' | 'human' | 'solo';
+export type Opp = 'ai' | 'human' | 'solo' | 'online';
 export interface Cfg { mode: ModeId; opp: Opp; level: number; target: number; reds: number; cloth: ClothName }
 export type Guide = 'kapali' | 'kisa' | 'uzun' | 'tam';
 export interface Settings { quality: Quality; guide: Guide; trails: boolean; spots: boolean; volume: number; shotCam: 'genel' | 'takip' | 'sabit' | 'ust'; auto: boolean; sens: number; stroke: number; comp: boolean; picked?: boolean }
-type Phase = 'menu' | 'aim' | 'think' | 'aiaim' | 'stroke' | 'run' | 'after' | 'over' | 'replay';
+type Phase = 'menu' | 'aim' | 'think' | 'aiaim' | 'remote' | 'stroke' | 'run' | 'after' | 'over' | 'replay';
 
 export interface Hooks {
   score(): void; toast(t: string, sub?: string, foul?: boolean, ms?: number): void; phase(): void; spin(): void; power(): void; elev(): void; near(): void; bands(n: number, ok: boolean): void; over(w: number): void; saved(): void;
@@ -41,6 +42,8 @@ export class Game {
   view: Orbit | null = null; private oppView: Orbit | null = null; looking = false; looked = 0;
   /** İlk değilecek top: s, topun merkezi bilye yolunun ne kadar sağında (-1..1, 1 = teğet); banks, oraya kadarki bant */
   near: { i: number; s: number; banks: number } | null = null;
+  /** Online maç: me benim sıram (0 ya da 1), seq biten vuruş sayacı, inbox sırayla işlenen karşı taraf mesajları */
+  me: 0 | 1 = 0; linkUp = true; private seq = 0; private inbox: Msg[] = []; private wire: ((m: Msg) => void) | null = null; private mine = true; private rAim: { phi: number; cor: number; a: number; b: number; th: number; gap: number; pw: number; pos: number[] | null; hide: boolean } | null = null; private rGap = 0.05; private gap = 0.014; private sentAt = 0; private sent = '';
   dragBall = -1; private lift = 0; private slow = 0;
 
   constructor(canvas: HTMLCanvasElement) {
@@ -85,21 +88,24 @@ export class Game {
     } catch { store.set('ist.match', null); return false; }
   }
   private enter() { this.resetView(); this.rig.mode = 'istaka'; this.rig.yawOff = 0; this.outcome = null; this.gfx.post.dof = false; this.board(); this.hooks.score(); this.beginTurn(true); }
-  save() { if (this.rules.over !== null || this.phase === 'menu') { store.set('ist.match', null); return; } store.set('ist.match', { cfg: this.cfg, r: dumpRules(this.rules), pos: [...this.st.pos], q: [...this.st.q].map(v => +v.toFixed(5)), on: [...this.st.on], names: this.names }); }
-  toMenu() { this.reqId++; this.phase = 'menu'; this.snd.rolling(0); this.gfx.trails.clear(); this.gfx.trails.commit(); this.preview(); this.hooks.phase(); }
+  save() { if (this.cfg.opp === 'online') return; if (this.rules.over !== null || this.phase === 'menu') { store.set('ist.match', null); return; } store.set('ist.match', { cfg: this.cfg, r: dumpRules(this.rules), pos: [...this.st.pos], q: [...this.st.q].map(v => +v.toFixed(5)), on: [...this.st.on], names: this.names }); }
+  toMenu() { this.wire = null; this.inbox = []; this.reqId++; this.phase = 'menu'; this.snd.rolling(0); this.gfx.trails.clear(); this.gfx.trails.commit(); this.preview(); this.hooks.phase(); }
   isAI() { return this.cfg.opp === 'ai' && this.rules.turn === 1; }
-  get canShoot() { return this.phase === 'aim' && this.placing < 0 && !this.badPlace; }
+  isRemote() { return this.cfg.opp === 'online' && this.rules.turn !== this.me; }
+  get canShoot() { return this.phase === 'aim' && (this.cfg.opp !== 'online' || this.linkUp) && this.placing < 0 && !this.badPlace; }
 
   private beginTurn(first = false) {
     this.man = null; this.cor = 0; this.a = 0; this.b = this.rules instanceof Carom ? 0.2 : 0.1; this.extra = 0; this.charge = -1; this.call = -1; this.callLock = false; this.nomLock = false; this.dirty = true; this.fast = false; this.placing = -1; this.badPlace = false;
     const c = this.rules.cueBall(), R = this.rules; this.pose(); this.gfx.poseCue(false);
-    this.view = this.isAI() ? this.oppView : this.looking ? this.view : null;
+    const was = this.wasRemote; this.wasRemote = this.isRemote();
+    this.view = this.isAI() || this.isRemote() ? this.oppView : this.looking ? this.view : null;
     if (this.isAI()) {
       this.phase = 'think'; this.thinkT = 0; this.hooks.phase();
       const id = ++this.reqId, seed = Math.floor(this.rnd() * 1e9);
       if (this.worker) this.worker.postMessage({ id, mode: this.cfg.mode, opt: { target: this.cfg.target, reds: this.cfg.reds }, rules: dumpRules(R), st: this.st, level: this.cfg.level, seed }); else setTimeout(() => this.phase === 'think' && this.reqId === id && this.localThink(), 60);
       return;
     }
+    if (this.isRemote()) { this.phase = 'remote'; this.rAim = null; this.rGap = 0.05; this.hooks.phase(); return; }
     // makul ilk nişan
     const tg = R.targets(this.st), cx = this.st.pos[c * 3], cz = this.st.pos[c * 3 + 2]; let best = 1e9;
     if (R.isBreak && !(R instanceof Carom)) this.phi = Math.atan2(-cz, this.rules.spec.L / 4 - cx);
@@ -107,14 +113,69 @@ export class Game {
     if (R.isBreak && this.rules.spec.kind === 'pool') this.power = 0.92; else if (first || this.power > 0.8) this.power = 0.45;
     if (this.tl && this.gfx.trails.mesh.visible) this.drawTrails(1e9, 0.4);
     this.phase = 'aim'; this.rig.yawOff = 0; this.hooks.phase(); this.hooks.spin(); this.hooks.power(); this.hooks.elev();
-    if (R.hand) this.hooks.toast(R.isBreak ? 'Açılış' : 'Top elde', R.hand.text, false, 2300);
+    if (R.hand) this.hooks.toast(R.isBreak ? 'Açılış' : 'Top elde', R.hand.text, false, 2300); else if (was) this.hooks.toast('', 'Sıra sende', false, 1500);
   }
+  private wasRemote = false;
   private localThink() { this.aiReady(think(this.rules.clone(), this.st, this.cfg.level, Math.floor(this.rnd() * 1e9))); }
   private aiReady(d: Decision) {
     if (d.place) { this.st = cloneState(this.st); this.rules.put(this.st, 0, ...d.place); this.pose(); }
     if (this.rules instanceof Snooker && this.rules.phase === 'color') this.rules.nominated = d.nominate;
     this.call = d.call; let from = this.phi; while (from - d.shot.phi > Math.PI) from -= Math.PI * 2; while (from - d.shot.phi < -Math.PI) from += Math.PI * 2;
     this.phase = 'aiaim'; this.ai = { from, to: d.shot.phi, t: -Math.max(0, 0.7 - this.thinkT), d, pw: d.shot.speed / this.rules.spec.phys.maxCue }; this.a = 0; this.b = 0.1; this.hooks.phase(); this.hooks.score();
+  }
+
+  // ------------------------------------------------------------- online
+  private post(m: Msg) { this.wire?.(m); }
+  private pack() { const s = this.st; return { p: [...s.pos], q: [...s.q].map(v => +v.toFixed(6)), on: [...s.on] }; }
+  private unpack(x: unknown): BallState | null {
+    const o = x as { p: number[]; q: number[]; on: number[] } | null, n = this.rules.n, ok = (a: unknown, l: number, m: number) => Array.isArray(a) && a.length === l && a.every(v => typeof v === 'number' && Math.abs(v) <= m);
+    return o && ok(o.p, n * 3, 20) && ok(o.q, n * 4, 1.01) && ok(o.on, n, 1) ? { pos: Float64Array.from(o.p), q: Float64Array.from(o.q), on: Uint8Array.from(o.on) } : null;
+  }
+  /** Karşıdan gelen kural durumundan yalnız bizde de olan, aynı türdeki alanları alır */
+  private takeRules(x: unknown): Rules | null {
+    if (!x || typeof x !== 'object') return null; const opt = { target: this.cfg.target, reds: this.cfg.reds }, base = dumpRules(makeRules(this.cfg.mode, opt)), d = x as Record<string, unknown>, o: Record<string, unknown> = {};
+    for (const [k, v] of Object.entries(base)) if (k in d && k !== 'opt' && k !== 'mode' && (v === null || d[k] === null || typeof v === typeof d[k] && Array.isArray(v) === Array.isArray(d[k]))) o[k] = d[k];
+    if (o.turn !== 0 && o.turn !== 1) return null; return loadRules(this.cfg.mode, opt, o);
+  }
+  private turnMsg(why = ''): Msg { return { t: 'turn', seq: this.seq, st: this.pack(), r: dumpRules(this.rules), why }; }
+  private push(why = '') { this.seq++; this.post((this.lastTurn = this.turnMsg(why))); }
+  private lastTurn: Msg | null = null;
+  private adopt(m: Msg): boolean { if (!((m.seq as number) > this.seq)) return false; const st = this.unpack(m.st), r = this.takeRules(m.r); if (!st || !r) return false; this.st = st; this.rules = r; this.seq = m.seq as number; this.lastTurn = null; return true; }
+  /** Yeni online maç. first verilirse masa ve kurallar odayı kurandan gelir, yoksa burada dizilir. Dönen mesaj karşıya gönderilir. */
+  startOnline(c: Cfg, me: 0 | 1, names: [string, string], wire: (m: Msg) => void, first?: Msg): Msg | null {
+    this.cfg = { ...c, opp: 'online' }; this.me = me; this.names = names; this.wire = wire; this.inbox = []; this.seq = 0; this.linkUp = true; this.wasRemote = false; this.outcome = null;
+    this.rules = makeRules(c.mode, { target: c.target, reds: c.reds }); if (first) { this.seq = -1; if (!this.adopt(first)) return null; } else this.st = this.rules.rack(this.rnd);
+    this.undo = []; this.last = null; this.gfx.trails.clear(); this.gfx.trails.commit(); this.mountTable(); this.enter(); return (this.lastTurn = this.turnMsg());
+  }
+  /** Bağlantı geri gelince elimizdeki son durum yeniden gönderilir, eski olan taraf onu alır */
+  resync() { this.linkUp = true; this.sent = ''; if (this.lastTurn) this.post(this.lastTurn); }
+  receive(m: Msg) { if (m.t === 'aim' && this.inbox.at(-1)?.t === 'aim') this.inbox.pop(); this.inbox.push(m); if (this.inbox.length > 300) this.inbox.shift(); }
+  private pump() {
+    while (this.inbox.length && (this.phase === 'remote' || this.phase === 'aim')) {
+      const m = this.inbox.shift()!;
+      if (m.t === 'turn') {
+        if (!this.adopt(m)) continue; this.hooks.score(); this.board(); if (this.rules.over !== null) { this.pose(); this.phase = 'over'; this.hooks.phase(); this.hooks.over(this.rules.over); return; }
+        this.gfx.trails.clear(); this.gfx.trails.commit(); this.beginTurn(); if (m.why) this.hooks.toast('', m.why === 'back' ? 'Rakip sana tekrar oynatıyor' : 'Rakip frame\'i bıraktı', false, 2200); continue;
+      }
+      if (this.phase !== 'remote' || m.seq !== this.seq) continue; const N = (v: unknown, a: number, b: number) => (typeof v === 'number' ? Math.max(a, Math.min(b, v)) : a <= 0 ? 0 : a);
+      if (m.t === 'aim') { const p = m.pos as number[] | null; this.rAim = { phi: N(m.phi, -1e4, 1e4), cor: N(m.cor, -0.3, 0.3), a: N(m.a, -1, 1), b: N(m.b, -1, 1), th: N(m.th, 0, 1.5), gap: N(m.gap, 0, 0.4), pw: N(m.pw, 0, 1), pos: Array.isArray(p) && p.length === 2 ? [N(p[0], -3, 3), N(p[1], -3, 3)] : null, hide: !!m.hide }; }
+      else if (m.t === 'shot') {
+        const s = m.s as Record<string, unknown> | null, st = this.unpack(m.st), r = this.takeRules(m.r); if (!s || !st || !r || r.turn === this.me) continue; this.st = st; this.rules = r; this.call = N(m.call, -1, 9); this.phi = N(m.aim, -1e4, 1e4); this.pose();
+        this.fire({ cue: r.cueBall(), phi: N(s.phi, -1e4, 1e4), theta: N(s.theta, 0, 1.5), a: N(s.a, -0.95, 0.95), b: N(s.b, -0.95, 0.95), speed: N(s.speed, 0.05, r.spec.phys.maxCue) }, N(m.p, 0, 1), !!m.direct, false); return;
+      }
+    }
+  }
+  /** Nişanımı karşıya saniyede en çok 14 kez, yalnız değişince yollar */
+  private sendAim() {
+    const n = performance.now(); if (n - this.sentAt < 70) return; const c = this.rules.cueBall() * 3, f = (v: number, k = 4) => +v.toFixed(k), m: Msg = { t: 'aim', seq: this.seq, phi: f(this.phi, 5), cor: f(this.cor, 5), a: f(this.a, 3), b: f(this.b, 3), th: f(this.theta, 3), gap: f(this.gap, 3), pw: f(this.power, 2), pos: this.rules.hand ? [f(this.st.pos[c]), f(this.st.pos[c + 2])] : null, hide: this.badPlace || this.dragBall >= 0 }, k = JSON.stringify(m);
+    if (k === this.sent) return; this.sent = k; this.sentAt = n; this.post(m);
+  }
+  /** Rakibin ıstakası: gelen nişana yumuşakça yaklaşır */
+  private remotePose(dt: number) {
+    const A = this.rAim; if (!A) { this.gfx.poseCue(false); return; } const k = 1 - Math.exp(-dt * 13), c = this.rules.cueBall() * 3; let d = (A.phi - this.phi) % (Math.PI * 2); if (d > Math.PI) d -= Math.PI * 2; if (d < -Math.PI) d += Math.PI * 2;
+    this.phi += d * k; this.cor += (A.cor - this.cor) * k; this.theta += (A.th - this.theta) * k; this.rGap += (A.gap - this.rGap) * (1 - Math.exp(-dt * 24)); if (Math.abs(A.a - this.a) + Math.abs(A.b - this.b) > 0.002) { this.a += (A.a - this.a) * k; this.b += (A.b - this.b) * k; this.hooks.spin(); }
+    if (A.pos) { this.st.pos[c] += (A.pos[0] - this.st.pos[c]) * k; this.st.pos[c + 2] += (A.pos[1] - this.st.pos[c + 2]) * k; this.st.on[c / 3] = 1; this.pose(); }
+    if (A.hide) this.gfx.poseCue(false); else this.cuePose(Math.max(0.003, this.rGap));
   }
 
   // ------------------------------------------------------------- vuruş
@@ -145,7 +206,8 @@ export class Game {
     if (this.dirty) this.refreshGuide();
     const v = this.strokeSpeed(M.v); this.power = this.powerOf(v); this.man = null; this.manual++; this.fire(this.aimed(v), this.power, true);
   }
-  private fire(s: Shot, p: number, direct = false) {
+  private fire(s: Shot, p: number, direct = false, mine = true) {
+    this.mine = mine; if (mine && this.cfg.opp === 'online') this.post({ t: 'shot', seq: this.seq, s, p, direct, aim: this.phi, call: this.call, st: this.pack(), r: dumpRules(this.rules) });
     this.lastSpeed = s.speed; this.snd.unlock(); this.shot = s; this.charge = -1; if (this.cfg.opp === 'solo') { this.undo.push({ st: cloneState(this.st), r: dumpRules(this.rules) }); if (this.undo.length > 40) this.undo.shift(); }
     const sim = new Sim(this.rules.spec, this.rules.n); sim.load(this.st); sim.strike(s);
     this.tl = sim.run({ record: true }); this.last = { tl: this.tl, shot: s, st: cloneState(this.st), aim: this.phi };
@@ -165,14 +227,16 @@ export class Game {
     this.phase = 'after'; this.afterT = o.rackOver !== null ? 2.2 : o.foul ? 1.1 : 0.55; this.pose(); this.hooks.score(); this.board(); this.hooks.phase();
   }
   private next() {
-    const o = this.outcome!; this.save();
-    if (o.gameOver !== null) { this.phase = 'over'; store.set('ist.match', null); this.hooks.phase(); this.hooks.over(o.gameOver); return; }
-    if (o.rackOver !== null) { this.st = this.rules.rack(this.rnd); this.gfx.trails.clear(); this.gfx.trails.commit(); }
+    const o = this.outcome!, net = this.cfg.opp === 'online'; if (net && !this.mine) { const m = this.inbox[0]; if (!m) return; this.inbox.shift(); if (m.t !== 'turn' || !this.adopt(m)) return; }
+    this.save();
+    if (net && this.mine && o.gameOver === null && o.rackOver !== null) this.st = this.rules.rack(this.rnd); if (net && this.mine) this.push();
+    if (net ? this.rules.over !== null : o.gameOver !== null) { const w = net ? this.rules.over! : o.gameOver!; this.phase = 'over'; if (!net) store.set('ist.match', null); this.hooks.score(); this.hooks.phase(); this.hooks.over(w); return; }
+    if (o.rackOver !== null) { if (!net) this.st = this.rules.rack(this.rnd); this.gfx.trails.clear(); this.gfx.trails.commit(); }
     this.hooks.score(); this.board(); this.save(); this.hooks.saved(); this.beginTurn();
   }
   undoShot() { if (this.cfg.opp !== 'solo' || !this.undo.length || !['aim', 'after'].includes(this.phase)) return; const u = this.undo.pop()!; this.rules = loadRules(this.cfg.mode, { target: 1e6, reds: this.cfg.reds }, u.r); this.st = u.st; this.gfx.trails.clear(); this.gfx.trails.commit(); const p = this.phi, pw = this.power, a = this.a, b = this.b; this.beginTurn(); this.phi = this.last?.aim ?? p; this.a = this.last?.shot.a ?? a; this.b = this.last?.shot.b ?? b; this.power = pw; this.hooks.score(); this.hooks.spin(); this.hooks.power(); }
-  putBack() { if (!(this.rules instanceof Snooker) || !this.rules.canPutBack || this.phase !== 'aim') return; this.rules.putBack(); this.hooks.score(); this.beginTurn(); }
-  concede() { if (this.rules instanceof Snooker && this.cfg.opp !== 'solo') { const w = this.rules.concede(this.isAI() ? 1 - this.rules.turn : this.rules.turn); if (w !== null) { this.phase = 'over'; store.set('ist.match', null); this.hooks.phase(); this.hooks.over(w); } else { this.st = this.rules.rack(this.rnd); this.reqId++; this.hooks.score(); this.beginTurn(); } } }
+  putBack() { if (!(this.rules instanceof Snooker) || !this.rules.canPutBack || this.phase !== 'aim') return; this.rules.putBack(); if (this.cfg.opp === 'online') this.push('back'); this.hooks.score(); this.beginTurn(); }
+  concede() { const net = this.cfg.opp === 'online'; if (net && this.phase !== 'aim') return; if (this.rules instanceof Snooker && this.cfg.opp !== 'solo') { const w = this.rules.concede(this.isAI() ? 1 - this.rules.turn : this.rules.turn); if (w !== null) { if (net) this.push('con'); this.phase = 'over'; if (!net) store.set('ist.match', null); this.hooks.phase(); this.hooks.over(w); } else { this.st = this.rules.rack(this.rnd); if (net) this.push('con'); this.gfx.trails.clear(); this.gfx.trails.commit(); this.reqId++; this.hooks.score(); this.beginTurn(); } } }
   rackAgain() { if (this.cfg.opp !== 'solo') return; this.rules = makeRules(this.cfg.mode, { target: 1e6, reds: this.cfg.reds }); this.st = this.rules.rack(this.rnd); this.gfx.trails.clear(); this.gfx.trails.commit(); this.hooks.score(); this.beginTurn(); }
   replay() { if (!this.last || !['aim', 'after', 'over'].includes(this.phase)) return; this.view = null; this.back = this.phase; this.phase = 'replay'; this.replayT = -0.4; this.evI = 0; this.t = 0; this.gfx.guides.clear(); this.gfx.guides.commit(); this.gfx.poseCue(false); this.hooks.phase(); }
   endReplay() { if (this.phase !== 'replay') return; this.phase = this.back; this.view = null; this.snd.rolling(0); this.pose(); this.gfx.post.dof = false; this.dirty = true; this.hooks.phase(); if (this.phase === 'over') this.hooks.over(this.rules.over ?? 0); }
@@ -211,6 +275,7 @@ export class Game {
   private pose() { const s = this.st; for (let i = 0; i < this.rules.n; i++) { const o = i * 7; this.frame[o] = s.pos[i * 3]; this.frame[o + 1] = s.on[i] ? this.rules.spec.R : -1; this.frame[o + 2] = s.pos[i * 3 + 2]; for (let k = 0; k < 4; k++) this.frame[o + 3 + k] = s.q[i * 4 + k]; } this.gfx.poseBalls(this.frame, this.rules.n); }
 
   private cuePose(gap: number, s?: Shot, lift = 0) {
+    this.gap = gap;
     const c = s?.cue ?? this.rules.cueBall(), R = this.rules.spec.R, phi = s?.phi ?? this.phi + this.cor, th = (s?.theta ?? this.theta) + lift, a = s?.a ?? this.a, b = s?.b ?? this.b;
     const src = s ? this.last!.st : this.st, ct = Math.cos(th), sn = Math.sin(th), cp = Math.cos(phi), sp = Math.sin(phi), k = Math.sqrt(Math.max(0, 1 - a * a - b * b));
     const d = new V3(ct * cp, -sn, ct * sp), r = new V3(-sp, 0, cp), u = new V3(sn * cp, ct, sn * sp);
@@ -301,22 +366,23 @@ export class Game {
   private rollSound(prev: Float32Array, dt: number) { let s = 0, mx = 0, mz = 0, w = 0; for (let i = 0; i < this.rules.n; i++) { const o = i * 7; if (this.frame[o + 1] < 0) continue; const v = Math.hypot(this.frame[o] - prev[o], this.frame[o + 2] - prev[o + 2]) / Math.max(1e-3, dt); if (v < 30) s += v; mx += this.frame[o] * v; mz += this.frame[o + 2] * v; w += v; } this.snd.rolling(s); this.moving = { x: w > 0.05 ? mx / w : 0, z: w > 0.05 ? mz / w : 0, w }; }
 
   tick(dt: number, now: number) {
-    dt = Math.min(dt, 0.05); const S = this.rules.spec, rig = this.rig, c = this.rules.cueBall(); rig.stiff = 7;
+    dt = Math.min(dt, 0.05); if (this.cfg.opp === 'online' && this.wire) { this.pump(); if (this.phase === 'aim' && this.linkUp) this.sendAim(); }
+    const S = this.rules.spec, rig = this.rig, c = this.rules.cueBall(); rig.stiff = 7;
     const bx = this.st.pos[c * 3], bz = this.st.pos[c * 3 + 2];
     switch (this.phase) {
       case 'menu': {
         this.menuA += dt * 0.045; const wide = innerWidth > 760, k = S.L / 2.7, r = (wide ? 2.5 : 3.0) * k, a = this.menuA; rig.stiff = 2.5;
         rig.look(Math.cos(a) * r, 0.66 + 0.12 * Math.sin(a * 0.7), Math.sin(a) * r * 0.88, 0, -0.10, 0, 40); this.gfx.shift(wide ? -Math.min(470, innerWidth) / 2 : 0, wide ? 0 : innerHeight * 0.33); break;
       }
-      case 'think': case 'aim': case 'aiaim': {
-        this.thinkT += dt; if (this.phase === 'aiaim') { const A = this.ai!; A.t += dt; const T = 1.15, u = Math.max(0, Math.min(1, A.t / T)), e = u * u * (3 - 2 * u); this.phi = A.from + (A.to - A.from) * e; this.a = A.d.shot.a * e; this.b = 0.1 + (A.d.shot.b - 0.1) * e; this.theta = 0.03 + (A.d.shot.theta - 0.03) * e; const q = Math.max(0, A.t - T); const D = 0.05 + 0.24 * A.pw; this.cuePose(0.014 + (q > 0 ? D * 0.55 * (0.5 - 0.5 * Math.cos(Math.min(q, 1.1) / 1.1 * Math.PI * 4)) * (q < 1.1 ? 1 : 0) + (q >= 1.1 ? D * Math.min(1, (q - 1.1) / 0.35) : 0) : 0)); if (q > 1.5) this.fire({ ...A.d.shot }, A.pw); }
+      case 'think': case 'aim': case 'aiaim': case 'remote': {
+        this.thinkT += dt; if (this.phase === 'remote') this.remotePose(dt); if (this.phase === 'aiaim') { const A = this.ai!; A.t += dt; const T = 1.15, u = Math.max(0, Math.min(1, A.t / T)), e = u * u * (3 - 2 * u); this.phi = A.from + (A.to - A.from) * e; this.a = A.d.shot.a * e; this.b = 0.1 + (A.d.shot.b - 0.1) * e; this.theta = 0.03 + (A.d.shot.theta - 0.03) * e; const q = Math.max(0, A.t - T); const D = 0.05 + 0.24 * A.pw; this.cuePose(0.014 + (q > 0 ? D * 0.55 * (0.5 - 0.5 * Math.cos(Math.min(q, 1.1) / 1.1 * Math.PI * 4)) * (q < 1.1 ? 1 : 0) + (q >= 1.1 ? D * Math.min(1, (q - 1.1) / 0.35) : 0) : 0)); if (q > 1.5) this.fire({ ...A.d.shot }, A.pw); }
         else if (this.phase === 'aim') {
           if (this.charge >= 0) { this.charge += dt * this.charDir * 0.62; if (this.charge >= 1) { this.charge = 1; this.charDir = -1; } if (this.charge <= 0 && this.charDir < 0) { this.charge = 0; this.charDir = 1; } this.hooks.power(); }
           if (this.dirty) this.refreshGuide();
           if (this.badPlace || this.dragBall >= 0) this.gfx.poseCue(false); else if (this.man) { const M = this.man; M.show += (M.gap - M.show) * (1 - Math.exp(-dt * 45)); if (M.hist.length && performance.now() - M.hist[M.hist.length - 1][0] > 90 && M.v) { M.v = 0; this.hooks.power(); } this.cuePose(Math.max(0.003, M.show)); }
           else this.cuePose(0.014 + 0.003 * Math.sin(now * 1.6) + (this.charge >= 0 ? 0.05 + 0.24 * this.charge : 0));
         }
-        if (this.view) this.free(); else if (rig.mode === 'ust') rig.top(S); else if (rig.mode === 'serbest') rig.orbit(); else if (this.phase === 'think' && this.cfg.opp === 'ai') { rig.stiff = 2.5; this.overview(0.35); } else { if (this.phase === 'aiaim') { rig.stiff = 2.5; } if (this.phase === 'aiaim') this.overview(0.5); else rig.behind(bx, bz, this.phi, S.R, S.railTop); }
+        if (this.view) this.free(); else if (rig.mode === 'ust') rig.top(S); else if (rig.mode === 'serbest') rig.orbit(); else if (this.phase === 'remote') { rig.stiff = 1.5; this.overview(0.35); } else if (this.phase === 'think' && this.cfg.opp === 'ai') { rig.stiff = 2.5; this.overview(0.35); } else { if (this.phase === 'aiaim') { rig.stiff = 2.5; } if (this.phase === 'aiaim') this.overview(0.5); else rig.behind(bx, bz, this.phi, S.R, S.railTop); }
         break;
       }
       case 'stroke': {
@@ -350,7 +416,7 @@ export class Game {
   private free() { this.rig.stiff = 16; this.rig.orbit(this.view!); }
   /** Masanın tamamını gösteren yayın açısı */
   private overview(mix: number) {
-    const S = this.rules.spec, a = this.shot && this.phase !== 'think' && this.phase !== 'aiaim' ? this.shot.phi : this.phi, c = -Math.cos(a), s = -Math.sin(a), rx = S.L / 2 + 0.75, rz = S.W / 2 + 1.05, k = 1 / Math.sqrt((c / rx) ** 2 + (s / rz) ** 2);
+    const S = this.rules.spec, a = this.shot && !['think', 'aiaim', 'remote'].includes(this.phase) ? this.shot.phi : this.phi, c = -Math.cos(a), s = -Math.sin(a), rx = S.L / 2 + 0.75, rz = S.W / 2 + 1.05, k = 1 / Math.sqrt((c / rx) ** 2 + (s / rz) ** 2);
     this.rig.look(c * k, 0.86, s * k, this.moving.x * mix * 0.4, -0.12, this.moving.z * mix * 0.4, 42);
   }
   applySettings() { store.set('ist.set', this.set); this.snd.setVolume(this.set.volume); this.gfx.spots = this.set.spots; this.dirty = true; if (!this.set.trails) { this.gfx.trails.clear(); this.gfx.trails.commit(); } if (!this.set.auto) this.gfx.setScale(1); if (this.gfx.quality !== this.set.quality) { this.gfx.quality = this.set.quality; this.mounted = ''; this.mountTable(); this.pose(); this.gfx.resize(innerWidth, innerHeight); } }

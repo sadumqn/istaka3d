@@ -1,3 +1,4 @@
+import { lobby } from './lobby';
 import * as THREE from 'three';
 import { Game, store, type Cfg, type Guide, type Settings } from './game';
 import { CLOTHS, type ClothName, type Quality } from './render/gfx';
@@ -50,30 +51,34 @@ function ui(g: Game) {
     for (const k of MODES) { const b = document.createElement('button'); b.innerHTML = `<b>${k.name}</b><small>${k.table}</small>`; b.setAttribute('aria-pressed', String(k.id === cfg.mode)); b.onclick = () => { if (cfg.mode === k.id) return; g.snd.unlock(); g.snd.play('ui', 0.3); cfg.mode = k.id; cfg.target = k.def; if (k.id === 'snooker' && cfg.cloth === 'mavi') cfg.cloth = 'yesil'; else if (k.id !== 'snooker' && cfg.cloth === 'yesil') cfg.cloth = 'mavi'; g.cfg = { ...cfg }; drawMenu(); requestAnimationFrame(() => g.preview()); }; $('modes').append(b); }
     if (!m.targets.includes(cfg.target)) cfg.target = m.def;
     $('mdesc').textContent = m.desc;
-    seg<Cfg['opp']>($('s-opp'), [['ai', 'Bilgisayar'], ['human', 'İki kişi'], ['solo', 'Antrenman']], () => cfg.opp, v => { cfg.opp = v; vis(); });
+    seg<Cfg['opp']>($('s-opp'), [['ai', 'Bilgisayar'], ['online', 'Online'], ['human', 'Aynı ekran'], ['solo', 'Antrenman']], () => cfg.opp, v => { cfg.opp = v; vis(); });
     seg($('s-lv'), LEVELS.map((l, i) => [i, l.name] as [number, string]), () => cfg.level, v => (cfg.level = v));
     seg($('s-tg'), m.targets.map(t => [t, `${t} ${m.unit}`] as [number, string]), () => cfg.target, v => (cfg.target = v));
     seg($('s-rd'), [[15, '15'], [10, '10'], [6, '6']], () => cfg.reds, v => { cfg.reds = v; g.cfg = { ...cfg }; g.preview(); });
     seg($('s-cl'), (Object.keys(CLOTHS) as ClothName[]).map(k => [k, CLOTHS[k].name, CLOTHS[k].hex] as [ClothName, string, string]), () => cfg.cloth, v => { cfg.cloth = v; g.setCloth(v); });
     vis();
   };
-  const vis = () => { $('r-lv').hidden = cfg.opp !== 'ai'; $('r-tg').hidden = cfg.opp === 'solo'; $('r-rd').hidden = cfg.mode !== 'snooker'; $('resume').hidden = !store.get('ist.match'); };
+  const vis = () => { $('r-lv').hidden = cfg.opp !== 'ai'; $('r-tg').hidden = cfg.opp === 'solo'; $('r-rd').hidden = cfg.mode !== 'snooker'; const on = cfg.opp === 'online'; $('r-nm').hidden = $('join').hidden = !on; $('start').textContent = on ? 'Oda kur' : 'Oyuna başla'; $('resume').hidden = on || !store.get('ist.match'); };
   drawMenu();
-  $('start').onclick = () => { g.snd.unlock(); g.start({ ...cfg }); };
+  $('start').onclick = () => { g.snd.unlock(); if (cfg.opp === 'online') lb.host({ ...cfg }); else g.start({ ...cfg }); };
+  $('join').onclick = () => { g.snd.unlock(); lb.join(); };
   $('resume').onclick = () => { g.snd.unlock(); if (!g.resume()) vis(); };
   $('m-help').onclick = () => help(); $('m-set').onclick = () => settings();
 
   // ---- pencereler
   const open = (html: string) => { dc.innerHTML = html; if (!dlg.open) dlg.showModal(); dlg.scrollTop = 0; };
   const btn = (id: string, f: () => void) => { const b = document.getElementById(id); if (b) b.onclick = f; };
+  const lb = lobby(g, { dlg, open, btn, modes: MODES }), online = () => g.cfg.opp === 'online';
+  if (lb.invited) { cfg.opp = 'online'; drawMenu(); setTimeout(() => lb.join(lb.invited), 700); }
   const help = () => {
     open(`<h2>Nasıl oynanır</h2><table>
     <tr><th>Nişan</th><td>Fareyi basılı tutup sürükle ya da hedefe tıkla. <kbd>Shift</kbd> basılıyken fareyi oynatmak ince ayar yapar, sağda topun neresine değeceğin görünür. <kbd>←</kbd> <kbd>→</kbd> da olur.</td></tr>
     <tr><th>Vuruş</th><td><kbd>Ctrl</kbd> basılı tut, fareyi geri çekip ileri it. Istaka topa değince vurur, sertliği farenin hızı belirler. <kbd>Ctrl</kbd> bırakılırsa vuruş iptal olur.</td></tr>
-    <tr><th>Faresiz vuruş</th><td><kbd>Boşluk</kbd> basılı tut, güç dolsun, bırakınca vurur. Ya da gücü çubuktan ayarlayıp <kbd>Enter</kbd> veya Vur.</td></tr>
+    <tr><th>Faresiz vuruş</th><td><kbd>Boşluk</kbd> basılı tut, güç dolsun, bırakınca vurur. Ya da gücü çubuktan ayarlayıp <kbd>Enter</kbd> veya Vur. Online maçta Enter sohbeti açar, vuruş için Vur ya da Boşluk.</td></tr>
     <tr><th>Falso</th><td><kbd>Ctrl</kbd> basılıyken sol tuşu da basılı tut ve fareyi oynat, vuruş noktası bilyenin yanında büyür. <kbd>V</kbd> + fare, sağ alttaki top ve <kbd>W</kbd> <kbd>A</kbd> <kbd>S</kbd> <kbd>D</kbd> da olur. Üst: takip, alt: çekme, yan: bantta açı değişir. Kırmızı halkanın dışı ıska riski.</td></tr>
     <tr><th>Istaka eğimi</th><td><kbd>Q</kbd> <kbd>E</kbd> ya da mavi çubuk. Dik ıstaka ve yan falso masse yapar, dik ve sert vuruş topu zıplatır.</td></tr>
     <tr><th>Kamera</th><td><kbd>C</kbd> değiştir, <kbd>T</kbd> tepeden, <kbd>Y</kbd> vurduktan sonra tepeden (aç, kapat), tekerlek yakınlaştır, sağ tuşla etrafına bak. Rakip oynarken de çalışır, seçtiğin açı sonraki sıralarında hatırlanır.</td></tr>
+    <tr><th>Online</th><td>Biriniz menüde Online'ı seçip Oda kur'a basar, çıkan kodu diğeri Odaya katıl'a yazar. Maçta <kbd>Enter</kbd> sohbeti açar.</td></tr>
     <tr><th>Diğer</th><td><kbd>R</kbd> tekrar izle, <kbd>F</kbd> hızlandır, <kbd>Z</kbd> antrenmanda geri al, <kbd>Esc</kbd> menü${desk ? ', <kbd>F11</kbd> tam ekranı açar ve kapatır' : ''}.</td></tr></table>
     <p>Yan falso, topu ıstakanın baktığı yönden biraz saptırır. Oyun ıstakayı kendiliğinden azıcık çevirir, top yine nişan aldığın yere gider. Bunu kendin yapmak istersen Ayarlar'da Falso sapması: Gerçekçi.</p><div class="btns"><button class="pri" id="d-ok">Tamam</button></div>`);
     btn('d-ok', () => dlg.close());
@@ -96,8 +101,8 @@ function ui(g: Game) {
     return h + row('Faul', a.fouls, b.fouls) + '</table>';
   };
   const pause = () => {
-    const snk = g.rules instanceof Snooker && g.cfg.opp !== 'solo';
-    open(`<h2>${mode2().name}</h2>${statTable()}<div class="btns"><button class="pri" id="d-go">Devam et</button><button id="d-set">Ayarlar</button>${g.cfg.opp === 'solo' ? '<button id="d-rack">Yeniden diz</button>' : ''}${snk ? '<button id="d-con">Frame\'i bırak</button>' : ''}<button id="d-menu">Ana menü</button>${desk ? '<button id="d-quit">Oyundan çık</button>' : ''}</div>`);
+    const snk = g.rules instanceof Snooker && g.cfg.opp !== 'solo' && (!online() || g.phase === 'aim');
+    open(`<h2>${mode2().name}</h2>${statTable()}<div class="btns"><button class="pri" id="d-go">Devam et</button><button id="d-set">Ayarlar</button>${g.cfg.opp === 'solo' ? '<button id="d-rack">Yeniden diz</button>' : ''}${snk ? '<button id="d-con">Frame\'i bırak</button>' : ''}<button id="d-menu">${online() ? 'Maçtan ayrıl' : 'Ana menü'}</button>${desk ? '<button id="d-quit">Oyundan çık</button>' : ''}</div>`);
     btn('d-quit', () => { g.save(); window.close(); }); btn('d-go', () => dlg.close()); btn('d-set', settings); btn('d-rack', () => { dlg.close(); g.rackAgain(); }); btn('d-con', () => { dlg.close(); g.concede(); }); btn('d-menu', () => { dlg.close(); g.save(); g.toMenu(); });
   };
   const mode2 = () => MODES.find(m => m.id === g.cfg.mode)!;
@@ -187,7 +192,7 @@ function ui(g: Game) {
   addEventListener('pointermove', e => {
     if (e.pointerType !== 'mouse') return; if (!e.ctrlKey) { spent = false; if (g.man) g.manEnd(); }
     if (g.phase !== 'aim' || dlg.open) { px = e.clientX; py = e.clientY; return; }
-    if (e.ctrlKey && !g.man && !spent && g.canShoot) { g.manBegin(); if (g.man) cur('none'); }
+    if (e.ctrlKey && !g.man && !spent && g.canShoot && !(document.activeElement instanceof HTMLInputElement && document.activeElement.type === 'text')) { g.manBegin(); if (g.man) cur('none'); }
     if (g.man && e.buttons & 6) { px = e.clientX; py = e.clientY; g.manRest(); return; } // sağ tuş: bakış
     if (g.man && e.buttons & 1) { if (!Number.isNaN(px)) g.setSpin(g.a + (e.clientX - px) * 0.006, g.b - (e.clientY - py) * 0.006); px = e.clientX; py = e.clientY; tipDrag = true; e.stopImmediatePropagation(); return; }
     if (g.man) {
@@ -203,8 +208,8 @@ function ui(g: Game) {
   // ---- klavye
   const held = new Set<string>();
   addEventListener('keydown', e => {
-    if (dlg.open || g.phase === 'menu') return; const k = e.code; if (e.key === 'Control') { if (!e.repeat && fine && g.phase === 'aim' && !spent) { g.manBegin(); if (g.man) cur('none'); } return; } if (e.ctrlKey || e.metaKey) return; if (['Space', 'ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Enter'].includes(k)) e.preventDefault(); if (e.repeat) return; held.add(k);
-    if (k === 'Space') { if (g.canShoot && g.charge < 0) g.charge = 0; } else if (k === 'Enter') { if (document.activeElement === document.body || document.activeElement?.id === 'power') g.shoot(); else (document.activeElement as HTMLElement).click(); }
+    if (dlg.open || g.phase === 'menu' || e.target instanceof HTMLInputElement) return; const k = e.code; if (e.key === 'Control') { if (!e.repeat && fine && g.phase === 'aim' && !spent) { g.manBegin(); if (g.man) cur('none'); } return; } if (e.ctrlKey || e.metaKey) return; if (['Space', 'ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Enter'].includes(k)) e.preventDefault(); if (e.repeat) return; held.add(k);
+    if (k === 'Space') { if (g.canShoot && g.charge < 0) g.charge = 0; } else if (k === 'Enter' && online()) lb.chat(true); else if (k === 'Enter') { if (document.activeElement === document.body || document.activeElement?.id === 'power') g.shoot(); else (document.activeElement as HTMLElement).click(); }
     else if (k === 'Escape') { if (g.charge >= 0) { g.charge = -1; held.delete('Space'); drawPower(); } else if (g.phase === 'replay') g.endReplay(); else { e.preventDefault(); pause(); } }
     else if (k === 'KeyC') cycle(); else if (k === 'KeyT') cam(g.rig.mode === 'ust' ? 'istaka' : 'ust'); else if (k === 'KeyR') { if (g.phase === 'replay') g.endReplay(); else g.replay(); } else if (k === 'KeyF') g.fast = true; else if (k === 'KeyY') { const on = g.toggleTop(); if (g.phase !== 'replay') g.hooks.toast('', on ? 'Vurduktan sonra kamera tepeden bakacak' : 'Vurduktan sonra kamera normal', false, 1600); } else if (k === 'KeyH') help(); else if (k === 'KeyZ') g.undoShot(); else if (k === 'KeyX') g.setSpin(0, 0);
     else if (/^Digit[2-7]$/.test(k) && g.rules instanceof Snooker) g.nominate(g.rules.reds + +k.slice(5) - 1);
@@ -230,22 +235,22 @@ function ui(g: Game) {
     const c = $('chips'); let h = '';
     if (R instanceof EightBall) { const p = (a: number, b: number) => { let o = ''; for (let i = a; i <= b; i++) o += `<u class="${i > 8 ? 's' : ''} ${g.st.on[i] ? '' : 'off'}" style="--c:${R.balls[i].color}"></u>`; return o; }; const l = R.group[0] === 2; h = (l ? p(9, 15) : p(1, 7)) + '<u class="sep"></u>' + p(8, 8) + '<u class="sep"></u>' + (l ? p(1, 7) : p(9, 15)); }
     else if (R instanceof NineBall) for (let i = 1; i <= 9; i++) h += `<u class="${i > 8 ? 's' : ''} ${g.st.on[i] ? '' : 'off'}" style="--c:${R.balls[i].color}"></u>`;
-    else if (R instanceof Snooker && R.phase === 'color' && !g.isAI()) for (let k = 1; k <= 6; k++) { const i = R.reds + k; h += `<button data-i="${i}" title="${R.balls[i].label} (${k + 1})" aria-label="${R.balls[i].label}" aria-pressed="${R.nominated === i}" style="--c:${R.balls[i].color}"></button>`; }
+    else if (R instanceof Snooker && R.phase === 'color' && !g.isAI() && !g.isRemote()) for (let k = 1; k <= 6; k++) { const i = R.reds + k; h += `<button data-i="${i}" title="${R.balls[i].label} (${k + 1})" aria-label="${R.balls[i].label}" aria-pressed="${R.nominated === i}" style="--c:${R.balls[i].color}"></button>`; }
     c.innerHTML = h; c.querySelectorAll('button').forEach(b => (b.onclick = () => { const i = +b.dataset.i!; g.nominate(i); g.aimAt(g.st.pos[i * 3], g.st.pos[i * 3 + 2]); }));
-    $('hint').textContent = g.phase === 'think' ? 'Rakip düşünüyor' : g.phase === 'replay' ? 'Tekrar gösterimi, çıkmak için dokun' : g.phase === 'run' ? `${g.lastSpeed.toFixed(1).replace('.', ',')} m/s` : g.man ? 'Fareyi geri çek, sonra ileri it' : R.status(g.st); const tip = $('tip'), ot = ['think', 'aiaim'].includes(g.phase); tip.hidden = !fine || !(g.phase === 'aim' && !g.man && g.manual < 3 || ot && g.looked < 2); tip.innerHTML = ot ? '<kbd>Sağ tuş</kbd> bakış açısı <kbd>Tekerlek</kbd> yakınlaştır' : '<kbd>Ctrl</kbd> + fare: vuruş <kbd>Ctrl</kbd> + sol tuş: vuruş noktası <kbd>Shift</kbd> + fare: ince nişan'; $('bands').hidden = !(R instanceof Carom && R.need > 0);
+    $('hint').textContent = g.phase === 'remote' ? `${g.names[1 - g.me]} nişan alıyor` : g.phase === 'think' ? 'Rakip düşünüyor' : g.phase === 'replay' ? 'Tekrar gösterimi, çıkmak için dokun' : g.phase === 'run' ? `${g.lastSpeed.toFixed(1).replace('.', ',')} m/s` : g.man ? 'Fareyi geri çek, sonra ileri it' : R.status(g.st); const tip = $('tip'), ot = ['think', 'aiaim', 'remote'].includes(g.phase); tip.hidden = !fine || !(g.phase === 'aim' && !g.man && g.manual < 3 || ot && g.looked < 2); tip.innerHTML = ot ? '<kbd>Sağ tuş</kbd> bakış açısı <kbd>Tekerlek</kbd> yakınlaştır' : '<kbd>Ctrl</kbd> + fare: vuruş <kbd>Ctrl</kbd> + sol tuş: vuruş noktası <kbd>Shift</kbd> + fare: ince nişan'; $('bands').hidden = !(R instanceof Carom && R.need > 0);
     if (R instanceof Carom) $('bands').querySelectorAll('i').forEach((q, i) => ((q as HTMLElement).hidden = i >= R.need));
     const ask = $('ask'); if (R instanceof Snooker && R.canPutBack && g.phase === 'aim' && g.cfg.opp !== 'solo') { ask.hidden = false; ask.innerHTML = '<span>Rakip faul yaptı</span><button id="a-back">Ona tekrar oynat</button>'; btn('a-back', () => g.putBack()); } else ask.hidden = true;
   };
   const phase = () => {
-    const p = g.phase, menu = p === 'menu'; $('menu').hidden = !menu; $('hud').hidden = menu; if (menu) { Object.assign(cfg, g.cfg); drawMenu(); return; }
-    const aim = p === 'aim'; $('shot').classList.toggle('off', !aim); $('shot').style.visibility = aim || p === 'aiaim' || p === 'think' ? '' : 'hidden'; $('fast').hidden = p !== 'run'; if (p !== 'run') $('fast').textContent = 'Hızlandır'; $('b-undo').hidden = g.cfg.opp !== 'solo';
-    if (p === 'run' || aim || p === 'think') { const b = $('bands'); b.classList.remove('ok'); b.querySelectorAll('i').forEach(i => i.classList.remove('on')); } score();
+    lb.phase(); const p = g.phase, menu = p === 'menu'; $('menu').hidden = !menu; $('hud').hidden = menu; if (menu) { Object.assign(cfg, g.cfg); drawMenu(); return; }
+    const aim = p === 'aim'; $('shot').classList.toggle('off', !aim); $('shot').style.visibility = aim || p === 'aiaim' || p === 'think' || p === 'remote' ? '' : 'hidden'; $('fast').hidden = p !== 'run'; if (p !== 'run') $('fast').textContent = 'Hızlandır'; $('b-undo').hidden = g.cfg.opp !== 'solo';
+    if (p === 'run' || aim || p === 'think' || p === 'remote') { const b = $('bands'); b.classList.remove('ok'); b.querySelectorAll('i').forEach(i => i.classList.remove('on')); } score();
   };
   return {
     score, phase, spin: drawSpin, power: drawPower, elev: drawElev, near: drawNear, saved: () => {},
     toast(t: string, sub = '', foul = false, ms = 1400) { const el = $('toast'); el.textContent = t; if (sub) { const s = document.createElement('small'); s.textContent = sub; el.append(s); } el.className = 'show' + (foul ? ' foul' : ''); clearTimeout(toastT); toastT = window.setTimeout(() => (el.className = foul ? 'foul' : ''), ms); },
     bands(n: number, ok: boolean) { const b = $('bands'); b.querySelectorAll('i').forEach((q, i) => q.classList.toggle('on', i < n)); b.classList.toggle('ok', ok); },
-    over(w: number) { setTimeout(() => { open(`<h2>${g.cfg.opp === 'ai' ? (w === 0 ? 'Kazandın' : 'Kaybettin') : esc(g.names[w]) + ' kazandı'}</h2>${statTable()}<div class="btns"><button class="pri" id="d-re">Rövanş</button><button id="d-rp">Son vuruşu izle</button><button id="d-menu">Ana menü</button></div>`); btn('d-re', () => { dlg.close(); g.start({ ...g.cfg }); }); btn('d-rp', () => { dlg.close(); g.replay(); }); btn('d-menu', () => { dlg.close(); g.toMenu(); }); }, 1200); },
+    over(w: number) { setTimeout(() => { if (g.phase !== 'over') return; open(`<h2>${g.cfg.opp === 'ai' || online() ? (w === (online() ? g.me : 0) ? 'Kazandın' : 'Kaybettin') : esc(g.names[w]) + ' kazandı'}</h2>${statTable()}<div class="btns"><button class="pri" id="d-re">Rövanş</button><button id="d-rp">Son vuruşu izle</button><button id="d-menu">Ana menü</button></div>${online() ? `<p id="d-ag">${esc(lb.wants())}</p>` : ''}`); btn('d-re', () => { if (online()) return lb.again(); dlg.close(); g.start({ ...g.cfg }); }); btn('d-rp', () => { dlg.close(); g.replay(); }); btn('d-menu', () => { dlg.close(); g.toMenu(); }); }, 1200); },
   };
 }
 void boot();

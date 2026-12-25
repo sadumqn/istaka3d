@@ -21,7 +21,7 @@ const S = {
     await p.keyboard.press('Escape'); await idle(p); await p.click('#d-set'); await idle(p); await p.screenshot({ path: out + '4.png' }); await p.click('#q1 button:nth-child(2)'); await p.waitForTimeout(1500); await p.click('#d-ok'); await idle(p); await p.keyboard.press('t'); await p.waitForTimeout(2500); await p.screenshot({ path: out + '5.png' });
   },
   async tekrar(p) {
-    await p.click('#modes button:nth-child(7)'); await p.click('text=İki kişi'); await p.click('#start'); await p.waitForTimeout(600);
+    await p.click('#modes button:nth-child(7)'); await p.click('text=Aynı ekran'); await p.click('#start'); await p.waitForTimeout(600);
     await p.evaluate(async () => { const { think } = await import('/src/ai/ai.ts'); const g = window.game, r = g.gfx.render; g.gfx.render = () => {}; let n = 0, sd = 3; while (n++ < 20000 && !(g.phase === 'aim' && g.rules.phase === 'color')) { if (g.phase === 'aim') { const d = think(g.rules.clone(), g.st, 2, sd++); if (d.place) g.tryPlace(g.rules.cueBall(), ...d.place); g.phi = d.shot.phi; g.setSpin(d.shot.a, d.shot.b); g.setPower(((d.shot.speed - .12) / (g.rules.spec.phys.maxCue - .12)) ** (1 / 1.45)); g.tick(.016, 0); g.shoot(); } g.tick(.05, n * .05); } g.gfx.render = r; });
     await p.waitForTimeout(2500); await p.screenshot({ path: out + '1.png' }); await p.click('#chips button:nth-child(6)'); await p.waitForTimeout(1800); await p.screenshot({ path: out + '2.png' }); console.log('hedef', await p.evaluate(() => window.game.rules.nominated));
     await p.keyboard.press('r'); await p.waitForTimeout(3500); await p.screenshot({ path: out + '3.png' }); await p.keyboard.press('Escape'); await idle(p);
