@@ -1,41 +1,88 @@
-# Istaka 3D
+# Istaka 3D: Carom3D tarzı bilardo oyunu
 
-Üç boyutlu bilardo oyunu: üç bant, tek bant, serbest, dört top, 8 top, 9 top ve snooker. Tarayıcıda ve Windows'ta aynı kod çalışır, internet gerekmez.
+![Istaka 3D, snooker masası](gorseller/kapak.jpg)
 
-## İndir
+**Eskiler bilir, bir zamanlar Carom3D vardı.** Ctrl'ye basar, fareyi geri çeker, nefesini tutup ileri iterdin. Üç bandı dönüp ikinci topa yarım milim kala duran topa bakıp "bu da girmez mi" derdin. Sonra 2013'ün sonunda resmi sunucular kapandı, ıstakalar duvara asıldı.
 
-- Windows: [Istaka3D.exe](https://github.com/sadumqn/istaka3d/raw/main/indir/Istaka3D.exe) (kurulumsuz tek dosya, 103 MB). Dosya imzasız olduğu için Windows uyarırsa "Ek bilgi", sonra "Yine de çalıştır".
-- Tarayıcı: [Istaka3D.html](https://github.com/sadumqn/istaka3d/raw/main/indir/Istaka3D.html) (1 MB, indirip çift tıkla)
+Istaka 3D o hissi özleyenler için sıfırdan yazıldı. Ctrl ile vuruş aynı yerde duruyor, etrafı ise yeni: gerçek ölçülerle hesaplanan top fiziği, karanlık bir bilardo salonu ve karambolün yanında havuz ile snooker.
 
-## Kaynaktan çalıştırma
+*A free, independent 3D billiards game inspired by Carom3D. Three-cushion, carom, 8-ball, 9-ball and snooker, with the classic Ctrl + mouse stroke. Runs on Windows and in the browser, works offline. The interface is in Turkish.*
+
+## İndir ve oyna
+
+| | Dosya | Nasıl açılır |
+|---|---|---|
+| **Windows** | [Istaka3D.exe](https://github.com/sadumqn/istaka3d/raw/main/indir/Istaka3D.exe) (103 MB) | Kurulum yok, çift tıkla. |
+| **Tarayıcı** | [Istaka3D.html](https://github.com/sadumqn/istaka3d/raw/main/indir/Istaka3D.html) (1 MB) | İndir, çift tıkla. Chrome ya da Edge önerilir. |
+
+İkisi de internetsiz çalışır. Windows dosyası imzasız olduğu için mavi bir uyarı çıkabilir: "Ek bilgi", sonra "Yine de çalıştır". Oyun yeni çıktı, bir sorun görürsen [buraya yaz](https://github.com/sadumqn/istaka3d/issues).
+
+## Oyun türleri
+
+![Üç bant, nişan alırken](gorseller/uc-bant.jpg)
+
+| Tür | Masa | Kısaca |
+|---|---|---|
+| **Üç bant** | 2,84 m karambol | İkinci topa varmadan en az üç bant. |
+| **Tek bant** | 2,84 m karambol | İkinci topa varmadan en az bir bant. |
+| **Serbest** | 2,84 m karambol | Bant şartı yok, iki topa da değ yeter. |
+| **Dört top** | 2,54 m karambol | İki kırmızıya da değ, rakibin topuna dokunma. |
+| **8 top** | 9 ft havuz | Grubunu bitir, siyahı söylediğin cebe gönder. |
+| **9 top** | 9 ft havuz | Önce en küçük numaraya değ, 9'u düşüren alır. |
+| **Snooker** | 12 ft snooker | Bir kırmızı, bir renk. Serbest top dahil. |
+
+Bilgisayara karşı (Çırak, Usta, Şampiyon), aynı ekranda iki kişi ya da tek başına antrenman olarak oynanır. Çevrimiçi oyun yok.
+
+| | |
+|---|---|
+| ![8 top](gorseller/sekiz-top.jpg) | ![Snooker](gorseller/snooker.jpg) |
+| ![Üç bant sayısının tepeden izi](gorseller/uc-bant-iz.jpg) | ![Ana menü](gorseller/menu.jpg) |
+
+## Tuşlar
+
+| Ne | Nasıl |
+|---|---|
+| **Vuruş** | <kbd>Ctrl</kbd> basılı, fareyi geri çek, ileri it. Sertliği farenin hızı belirler. <kbd>Ctrl</kbd> bırakılırsa iptal. |
+| **Nişan** | Basılı tutup sürükle ya da hedefe tıkla |
+| **İnce nişan** | <kbd>Shift</kbd> basılı, fareyi oynat |
+| **Falso** | <kbd>V</kbd> basılı, fareyi oynat. Ya da <kbd>W</kbd> <kbd>A</kbd> <kbd>S</kbd> <kbd>D</kbd> |
+| **Istaka eğimi** | <kbd>Q</kbd> <kbd>E</kbd>, masse ve zıplatma için |
+| **Faresiz vuruş** | <kbd>Boşluk</kbd> basılı tut ve bırak. Ya da gücü ayarla, <kbd>Enter</kbd> |
+| **Kamera** | <kbd>C</kbd> değiştir, <kbd>T</kbd> tepeden, tekerlek yakınlaştır, sağ tuş etrafa bak |
+| **Diğer** | <kbd>R</kbd> tekrar izle, <kbd>F</kbd> hızlandır, <kbd>Z</kbd> antrenmanda geri al, <kbd>Esc</kbd> menü |
+
+Vuruş sana sert ya da yumuşak gelirse Ayarlar'da "Ctrl vuruş sertliği" var, her farenin hassasiyeti farklı. Tarayıcıda <kbd>Ctrl</kbd> + <kbd>W</kbd> sekmeyi kapatır, o yüzden Ctrl ile oynayacaksan Windows sürümü daha rahat.
+
+## Neler gerçek
+
+- **Fizik:** Top kayması, yuvarlanması, yan falsonun bantta açı değiştirmesi, çekme, takip, masse ve zıplatma ayrı ayrı hesaplanır. Falso verince top ıstakanın yönünden biraz sapar.
+- **Rakip:** Hazır vuruş listesi kullanmaz. Aynı fizik motorunda vuruş deneyip seçer, sonra seviyesi kadar hata yapar.
+- **Ses:** Kayıt dosyası yok. Topun boyuna, ağırlığına ve çarpma hızına göre o anda üretilir, tınısı gerçek kayıtların ölçümüyle ayarlandı.
+- **Görüntü:** Toplarda ışın izlemeli yansıma, lambalardan yumuşak gölge, masa çevresinde bir salon. Yukarıdaki bütün kareler oyunun içinden.
+
+## Carom3D ile ilgisi
+
+Bu, Carom3D'nin devamı ya da resmi bir sürümü değil. Neoact ile bir bağı yok, onun kodu, görseli veya sesi kullanılmadı. Ortak olan bilardo sevgisi ve <kbd>Ctrl</kbd> tuşu.
+
+Carom3D, Koreli bir öğrencinin okul projesi olarak başladı, 1999'da Neoact tarafından yayımlandı, 2007, 2009 ve 2010'da World Cyber Games'e girdi, resmi sunucuları 2013 sonunda kapandı ([Wikipedia](https://en.wikipedia.org/wiki/Carom3D)).
+
+## Geliştirenler için
 
 ```
 npm install
 npm run dev      # http://localhost:5199
-npm run build    # dist/index.html, tek dosya, çift tıklayınca tarayıcıda açılır
+npm run build    # dist/index.html, tek dosya
 npm run exe      # release/Istaka3D.exe, kurulumsuz tek dosya
 ```
 
-## Vuruş
+TypeScript, Three.js (WebGL2), Vite ve Electron. Birimler SI.
 
-Ctrl basılıyken fareyi geri çekip ileri itmek vurur, sertliği farenin hızı belirler. Shift ince nişan, V falso. Diğer tuşlar oyundaki yardım ekranında.
-
-## Kod düzeni
-
-- `src/physics`: masa ölçüleri, top hareketi, çarpışma, bant, cep ve ıstaka vuruşu. Birimler SI.
+- `src/physics`: masa ölçüleri, top hareketi, çarpışma, bant, cep ve ıstaka vuruşu. Masa hızı, bant canlılığı ve sürtünme `table.ts` içinde.
 - `src/rules`: oyun kuralları ve puanlama.
-- `src/ai`: bilgisayar rakip. Vuruşları aynı fizik motorunda deneyip seçer, sonra seviyesine göre insan hatası ekler.
-- `src/render`: ışık, gölge, yansıma, masa, salon ve son işlemler.
-- `src/game.ts`, `src/main.ts`, `src/camera.ts`, `src/audio.ts`: maç akışı, arayüz, kamera, ses.
-- `src/synth.ts`: vuruş seslerinin sentezi. Tınılar gerçek kayıtların ölçümlerine göre ayarlandı, kayıt dosyası kullanılmaz.
+- `src/ai`: bilgisayar rakip. Seviyeler `ai.ts` içindeki `LEVELS`.
+- `src/render`: ışık, gölge, yansıma, masa, salon ve son işlemler. Grafik seviyeleri `gfx.ts` içindeki `Q`.
+- `src/synth.ts`, `src/audio.ts`: vuruş seslerinin sentezi ve çalınması.
+- `src/game.ts`, `src/main.ts`, `src/camera.ts`: maç akışı, arayüz, kamera.
 - `electron/main.cjs`: Windows penceresi.
 
-## Ayar yapılacak yerler
-
-- Masa hızı, bant canlılığı, sürtünme: `src/physics/table.ts`
-- Rakip seviyeleri: `src/ai/ai.ts` içindeki `LEVELS`
-- Grafik seviyeleri: `src/render/gfx.ts` içindeki `Q`
-
-## Denemeler
-
-`npx tsx tests/physics.ts` (sapma, çekme, masse, zıplatma), `tests/corner5.ts` (elmas sistemi), `tests/pockets.ts`, `tests/brk.ts`. `node tests/match.cjs snooker cikti.png` geliştirme sunucusu açıkken bir maçı baştan sona oynatır, `node tests/ctrl.cjs cikti.png` fareyle vuruşu dener. `npx tsx tests/sound.ts klasor` sesleri WAV olarak yazar.
+Denemeler: `npx tsx tests/physics.ts` (sapma, çekme, masse, zıplatma), `tests/corner5.ts` (elmas sistemi), `tests/pockets.ts`, `tests/brk.ts`. Geliştirme sunucusu açıkken `node tests/match.cjs snooker cikti.png` bir maçı baştan sona oynatır, `node tests/ctrl.cjs cikti.png` fareyle vuruşu dener. `npx tsx tests/sound.ts klasor` sesleri WAV olarak yazar.

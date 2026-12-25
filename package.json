@@ -1,7 +1,7 @@
 {
   "name": "istaka3d",
   "version": "1.1.0",
-  "description": "Istaka 3D: gerçekçi fizikli karambol, havuz ve snooker oyunu",
+  "description": "Carom3D'den esinlenen bağımsız 3D bilardo oyunu: üç bant, karambol, 8 top, 9 top ve snooker",
   "main": "electron/main.cjs",
   "scripts": {
     "dev": "vite --port 5199",
@@ -28,5 +28,22 @@
     "vite": "^7.3.8",
     "vite-plugin-singlefile": "^2.3.4"
   },
-  "private": true
+  "private": true,
+  "keywords": [
+    "carom3d",
+    "bilardo",
+    "karambol",
+    "üç bant",
+    "snooker",
+    "billiards",
+    "three-cushion",
+    "carom",
+    "8-ball",
+    "9-ball",
+    "pool"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/sadumqn/istaka3d.git"
+  }
 }
