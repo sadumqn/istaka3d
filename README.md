@@ -4,8 +4,8 @@
 
 ## İndir
 
-- Windows: [Istaka3D.exe](https://github.com/sadumqn/istaka3d/releases/latest/download/Istaka3D.exe) (kurulumsuz tek dosya, 103 MB). Dosya imzasız olduğu için Windows uyarırsa "Ek bilgi", sonra "Yine de çalıştır".
-- Tarayıcı: [Istaka3D.html](https://github.com/sadumqn/istaka3d/releases/latest/download/Istaka3D.html) (1 MB, indirip çift tıkla)
+- Windows: [Istaka3D.exe](https://github.com/sadumqn/istaka3d/raw/main/indir/Istaka3D.exe) (kurulumsuz tek dosya, 103 MB). Dosya imzasız olduğu için Windows uyarırsa "Ek bilgi", sonra "Yine de çalıştır".
+- Tarayıcı: [Istaka3D.html](https://github.com/sadumqn/istaka3d/raw/main/indir/Istaka3D.html) (1 MB, indirip çift tıkla)
 
 ## Kaynaktan çalıştırma
 
