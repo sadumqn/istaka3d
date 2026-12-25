@@ -1,12 +1,13 @@
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { merged } from './tablemesh';
+import { buildLevha } from './levha';
 
 /** Oda: x ±5.6, z ±4.3, tavan 3.2 m. Zemin y = floorY. */
 export interface RoomDeps {
-  solid: (o: { alb: [number, number, number]; rough?: number; metal?: number; coat?: number; tex?: number; scale?: number; emis?: number; ao?: boolean; map?: THREE.Texture }) => THREE.Material;
+  solid: (o: { alb: [number, number, number]; rough?: number; metal?: number; coat?: number; tex?: number; scale?: number; emis?: number; ao?: boolean; map?: THREE.Texture; side?: THREE.Side }) => THREE.Material;
   emit: (c: [number, number, number], e: number, map?: THREE.Texture) => THREE.Material;
-  floor: THREE.Material; city: THREE.Texture; posters: THREE.Texture[]; board: THREE.Texture;
+  floor: THREE.Material; city: THREE.Texture; posters: THREE.Texture[]; board: THREE.Texture; levha: THREE.Texture;
 }
 export const ROOM = { x: 5.6, z: 4.3, h: 3.2 };
 
@@ -54,12 +55,14 @@ export function buildRoom(d: RoomDeps, fy: number): THREE.Group {
     mesh(pn, d.solid({ alb: [0.085, 0.12, 0.135], rough: 0.45, coat: 0.6 }));
     mesh([box(0.03, 0.03, 2 * Z - 0.3, s * (X - 0.12), H - 0.06, 0)], d.emit([1, 0.66, 0.36], 4.2));
   }
-  // afişler
-  d.posters.forEach((t, i) => {
-    const z = (i - 1) * 1.45;
-    mesh(rbox(0.035, 1.06, 0.78, X - 0.03, 1.78, z, 0.008), d.solid({ alb: [0.012, 0.011, 0.01], rough: 0.3 }));
-    mesh(new THREE.PlaneGeometry(0.68, 0.956).rotateY(-Math.PI / 2).translate(X - 0.052, fy + 1.78, z), d.solid({ alb: [1, 1, 1], rough: 0.35, map: t }));
-    mesh(new THREE.CylinderGeometry(0.018, 0.018, 0.42, 12).rotateX(Math.PI / 2).translate(X - 0.17, fy + 2.42, z), d.solid({ alb: [0.7, 0.55, 0.3], rough: 0.25, metal: 1 }));
+  // levha: doğu duvarında, uzun eksende nişan alırken karşıda
+  { const L = buildLevha(d, d.levha); L.rotation.y = -Math.PI / 2; L.position.set(X - 0.005, fy + 1.84, 0); G.add(L); }
+  // afişler: levhanın iki yanında ve batıda koltuğun üstünde
+  ([[1, -3.1], [1, 3.1], [-1, 2.55]] as const).forEach(([s, z], i) => {
+    const t = d.posters[[0, 2, 1][i]];
+    mesh(rbox(0.035, 1.06, 0.78, s * (X - 0.03), 1.78, z, 0.008), d.solid({ alb: [0.012, 0.011, 0.01], rough: 0.3 }));
+    mesh(new THREE.PlaneGeometry(0.68, 0.956).rotateY((-s * Math.PI) / 2).translate(s * (X - 0.052), fy + 1.78, z), d.solid({ alb: [1, 1, 1], rough: 0.35, map: t }));
+    mesh(new THREE.CylinderGeometry(0.018, 0.018, 0.42, 12).rotateX(Math.PI / 2).translate(s * (X - 0.17), fy + 2.42, z), d.solid({ alb: [0.7, 0.55, 0.3], rough: 0.25, metal: 1 }));
   });
   // ıstakalık
   const rk: THREE.BufferGeometry[] = [rbox(0.06, 0.16, 1.7, -X + 0.05, 2.02, 0, 0.015), rbox(0.16, 0.05, 1.7, -X + 0.09, 0.62, 0, 0.015)];
@@ -103,7 +106,7 @@ export function roomLights(fy: number): { p: THREE.Vector3[]; c: THREE.Vector3[]
   const add = (x: number, y: number, z: number, r: number, g: number, b: number) => { p.push(new THREE.Vector3(x, fy + y, z)); c.push(new THREE.Vector3(r, g, b)); };
   add(-2.8, H - 0.25, -Z + 0.75, 8.5, 5.2, 2.8); add(2.8, H - 0.25, -Z + 0.75, 8.5, 5.2, 2.8);
   add(-X + 0.42, 2.15, -1.35, 4.2, 2.5, 1.25); add(-X + 0.42, 2.15, 1.35, 4.2, 2.5, 1.25);
-  add(X - 0.55, 2.35, -2.0, 6.4, 4.0, 2.2); add(X - 0.55, 2.35, 2.0, 6.4, 4.0, 2.2);
+  add(X - 0.62, 2.45, -1.25, 6.4, 4.0, 2.2); add(X - 0.62, 2.45, 1.25, 6.4, 4.0, 2.2);
   add(-2.2, 1.9, Z - 0.5, 0.9, 1.4, 2.9); add(2.2, 1.9, Z - 0.5, 0.9, 1.4, 2.9);
   return { p, c };
 }

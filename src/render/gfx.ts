@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { NB, NL, VERT, COMMON, BALL_FRAG, CLOTH_FRAG, SOLID_FRAG, CUE_FRAG, FLOOR_FRAG, EMIT_FRAG } from './glsl';
 import { buildTable, cueGeometry, merged, type MatKind } from './tablemesh';
 import { buildRoom, roomLights } from './room';
+import { levhaTexture } from './levha';
 import { noiseTexture, clothTexture, woodTexture, floorTexture, digitTexture, cityTexture, posterTexture } from './textures';
 import { Post } from './post';
 import type { TableSpec } from '../physics/table';
@@ -78,7 +79,7 @@ export class Gfx {
     const hi = Q[q].hi;
     this.board = document.createElement('canvas'); this.board.width = 1024; this.board.height = 584;
     this.boardTex = new THREE.CanvasTexture(this.board); this.boardTex.anisotropy = 4;
-    this.tex = { noise: noiseTexture(), cloth: clothTexture(), wood: woodTexture(this.r, hi), floor: floorTexture(this.r, hi), digits: digitTexture(), city: cityTexture(), posters: [0, 1, 2].map(posterTexture) };
+    this.tex = { noise: noiseTexture(), cloth: clothTexture(), wood: woodTexture(this.r, hi), floor: floorTexture(this.r, hi), digits: digitTexture(), city: cityTexture(), posters: [0, 1, 2].map(posterTexture), levha: levhaTexture() };
     this.cubeRT = new THREE.WebGLCubeRenderTarget(hi ? 512 : 256, { type: THREE.HalfFloatType, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter });
     this.cubeCam = new THREE.CubeCamera(0.05, 40, this.cubeRT); this.cubeCam.position.set(0, 0.35, 0);
     const v4 = (n: number) => Array.from({ length: n }, () => new THREE.Vector4());
@@ -176,7 +177,7 @@ export class Gfx {
     for (const z of [-2.65, 2.55]) bb(-5.6 + 0.6, z, 0.45, 0.98); for (const z of [-2.9, 2.75]) bb(4.65, z, 0.24, 0.24);
     if (snk) for (const x of [-1, -0.34, 0.34, 1]) boxes[bn++].set(x * (t.L / 2 + 0.0), 0, 0.05, t.W / 2); else if (!pool) for (const x of [-1, 1]) bb(x * (t.L / 2 + 0.175 - 0.52), 0, 0.17, 0.52); else for (const x of [-1, 1]) for (const z of [-1, 1]) bb(x * (t.L / 2 + 0.168 - 0.3), z * (t.W / 2 + 0.168 - 0.24), 0.08, 0.08);
     const floor = this.mat(FLOOR_FRAG, { uBox: { value: boxes }, uBoxN: { value: bn } }, { NOSHADOW: '', TABLE_SHADOW: '-0.05' });
-    this.roomG = buildRoom({ solid: o => this.solid({ ...o, room: true }), emit: (c, e, map) => this.mat(EMIT_FRAG, { uAlb: { value: new THREE.Vector3(...c) }, uEmis: { value: e }, uMap: { value: map ?? null }, uUseMap: { value: map ? 1 : 0 } }), floor, city: this.tex.city, posters: this.tex.posters, board: this.boardTex }, fy);
+    this.roomG = buildRoom({ solid: o => this.solid({ ...o, room: true }), emit: (c, e, map) => this.mat(EMIT_FRAG, { uAlb: { value: new THREE.Vector3(...c) }, uEmis: { value: e }, uMap: { value: map ?? null }, uUseMap: { value: map ? 1 : 0 } }), floor, city: this.tex.city, posters: this.tex.posters, board: this.boardTex, levha: this.tex.levha }, fy);
     this.scene.add(this.roomG);
     this.setCloth(cloth);
   }

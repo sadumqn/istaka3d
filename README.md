@@ -96,6 +96,9 @@ Vuruş sana sert ya da yumuşak gelirse Ayarlar'da "Ctrl vuruş sertliği" var, 
 - **Rakip:** Hazır vuruş listesi kullanmaz. Aynı fizik motorunda vuruş deneyip seçer, sonra seviyesi kadar hata yapar.
 - **Ses:** Kayıt dosyası yok. Topun boyuna, ağırlığına ve çarpma hızına göre o anda üretilir, tınısı gerçek kayıtların ölçümüyle ayarlandı.
 - **Görüntü:** Toplarda ışın izlemeli yansıma, lambalardan yumuşak gölge, masa çevresinde bir salon. Yukarıdaki bütün kareler oyunun içinden.
+- **Mekan:** Duvarda ince belli çayı ve üç bant toplarıyla Buluş Kıraathanesi levhası asılı. Oyunu açınca seni o karşılar, maçta sağ tuşla etrafa bakarken de görürsün.
+
+![Salonun duvarında Buluş Kıraathanesi levhası](gorseller/levha.jpg)
 
 ## Carom3D ile ilgisi
 
@@ -117,7 +120,7 @@ TypeScript, Three.js (WebGL2), PeerJS (WebRTC), Vite ve Electron. Birimler SI.
 - `src/physics`: masa ölçüleri, top hareketi, çarpışma, bant, cep ve ıstaka vuruşu. Masa hızı, bant canlılığı ve sürtünme `table.ts` içinde.
 - `src/rules`: oyun kuralları ve puanlama.
 - `src/ai`: bilgisayar rakip. Seviyeler `ai.ts` içindeki `LEVELS`.
-- `src/render`: ışık, gölge, yansıma, masa, salon ve son işlemler. Grafik seviyeleri `gfx.ts` içindeki `Q`.
+- `src/render`: ışık, gölge, yansıma, masa, salon ve son işlemler. Grafik seviyeleri `gfx.ts` içindeki `Q`. Duvardaki levha `levha.ts` içinde, yazısı `SATIR` listesinde.
 - `src/synth.ts`, `src/audio.ts`: vuruş seslerinin sentezi ve çalınması.
 - `src/game.ts`, `src/main.ts`, `src/camera.ts`: maç akışı, arayüz, kamera.
 - `src/net.ts`, `src/lobby.ts`: iki oyuncu arasında doğrudan bağlantı, oda, rövanş ve sohbet. Kendi PeerServer'ını kullanmak için tarayıcı konsolunda `localStorage['ist.peer'] = '{"host":"...","port":443,"path":"/","secure":true}'`.

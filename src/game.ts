@@ -38,7 +38,7 @@ export class Game {
   private worker: Worker | null = null; private reqId = 0; private ai: { from: number; to: number; t: number; d: Decision; pw: number } | null = null; private thinkT = 0;
   private dirty = true; private pv: { tl: Timeline; hit: number; hitT: number } | null = null; private rnd = rng((Date.now() & 0xfffffff) >>> 0);
   fast = false; private undo: { st: BallState; r: Record<string, unknown>; }[] = []; private last: { tl: Timeline; shot: Shot; st: BallState; aim: number } | null = null; private replayT = 0; private back: Phase = 'aim'; private bandN = 0; private bandHit = new Set<number>();
-  placing = -1; badPlace = false; private camSaved: Rig['mode'] = 'istaka'; private followT = 0; private startP = new V3(); private menuA = 0.4; private ftAvg = 16; private ftN = 0; private charDir = 1;
+  placing = -1; badPlace = false; private camSaved: Rig['mode'] = 'istaka'; private followT = 0; private startP = new V3(); private menuA = 2.95; private ftAvg = 16; private ftN = 0; private charDir = 1;
   /** Elle vuruş (Ctrl + fare): gap ıstaka ucunun topa uzaklığı, show ekranda yumuşatılmış hali, v anlık ileri hız */
   man: { gap: number; show: number; hist: [number, number][]; v: number } | null = null; manual = 0; lastSpeed = 0;
   /** Elle bakış: sağ tuşla döndürülen kamera. Rakibin sırasında son bırakılan açı hatırlanır. */
@@ -378,7 +378,7 @@ export class Game {
     switch (this.phase) {
       case 'menu': {
         this.menuA += dt * 0.045; const wide = innerWidth > 760, k = S.L / 2.7, r = (wide ? 2.5 : 3.0) * k, a = this.menuA; rig.stiff = 2.5;
-        rig.look(Math.cos(a) * r, 0.66 + 0.12 * Math.sin(a * 0.7), Math.sin(a) * r * 0.88, 0, -0.10, 0, 40); this.gfx.shift(wide ? -Math.min(470, innerWidth) / 2 : 0, wide ? 0 : innerHeight * 0.33); break;
+        rig.look(Math.cos(a) * r, 1.02 + 0.07 * Math.sin(a * 0.7), Math.sin(a) * r * 0.88, 0, 0.35, 0, 40); this.gfx.shift(wide ? -Math.min(470, innerWidth) / 2 : 0, wide ? 0 : innerHeight * 0.33); break;
       }
       case 'think': case 'aim': case 'aiaim': case 'remote': {
         this.thinkT += dt; if (this.phase === 'remote') this.remotePose(dt); if (this.phase === 'aiaim') { const A = this.ai!; A.t += dt; const T = 1.15, u = Math.max(0, Math.min(1, A.t / T)), e = u * u * (3 - 2 * u); this.phi = A.from + (A.to - A.from) * e; this.a = A.d.shot.a * e; this.b = 0.1 + (A.d.shot.b - 0.1) * e; this.theta = 0.03 + (A.d.shot.theta - 0.03) * e; const q = Math.max(0, A.t - T); const D = 0.05 + 0.24 * A.pw; this.cuePose(0.014 + (q > 0 ? D * 0.55 * (0.5 - 0.5 * Math.cos(Math.min(q, 1.1) / 1.1 * Math.PI * 4)) * (q < 1.1 ? 1 : 0) + (q >= 1.1 ? D * Math.min(1, (q - 1.1) / 0.35) : 0) : 0)); if (q > 1.5) this.fire({ ...A.d.shot }, A.pw); }
@@ -412,7 +412,7 @@ export class Game {
         if (t > Math.min(L.tl.duration, 14) + 0.3) this.endReplay(); break;
       }
     }
-    if (this.phase === 'menu') { this.gfx.post.dof = true; this.gfx.post.focus = rig.pos.length() * 0.92; this.gfx.post.aperture = 0.008; } else { const up = rig.pos.y > 2 && rig.fov === 30 && innerWidth > innerHeight; this.lift += ((up ? -38 : 0) - this.lift) * (1 - Math.exp(-dt * 7)); if (Math.abs(this.lift) < 0.3) this.lift = 0; this.gfx.shift(0, this.lift); if (this.phase !== 'replay') this.gfx.post.dof = false; }
+    if (this.phase === 'menu') { this.gfx.post.dof = true; this.gfx.post.focus = rig.pos.length() * 1.15; this.gfx.post.aperture = 0.0035; } else { const up = rig.pos.y > 2 && rig.fov === 30 && innerWidth > innerHeight; this.lift += ((up ? -38 : 0) - this.lift) * (1 - Math.exp(-dt * 7)); if (Math.abs(this.lift) < 0.3) this.lift = 0; this.gfx.shift(0, this.lift); if (this.phase !== 'replay') this.gfx.post.dof = false; }
     rig.update(dt); this.gfx.render(now);
     // akıcılık için çözünürlük ayarı
     if (this.set.auto) { this.ftAvg += (dt * 1000 - this.ftAvg) * 0.06; if (++this.ftN > 75) { this.ftN = 0; const g = this.gfx; if (this.ftAvg > 23 && g.scale > 0.5) { g.setScale(Math.max(0.5, g.scale * 0.87)); this.slow = 0; }
