@@ -1,4 +1,4 @@
-import { guideName, lobby } from './lobby';
+import { lobby, styleName } from './lobby';
 import * as THREE from 'three';
 import { Game, store, type Cfg, type Guide, type Settings } from './game';
 import { CLOTHS, type ClothName, type Quality } from './render/gfx';
@@ -58,9 +58,9 @@ function ui(g: Game) {
     seg($('s-cl'), (Object.keys(CLOTHS) as ClothName[]).map(k => [k, CLOTHS[k].name, CLOTHS[k].hex] as [ClothName, string, string]), () => cfg.cloth, v => { cfg.cloth = v; g.setCloth(v); });
     vis();
   };
-  const vis = () => { $('r-lv').hidden = cfg.opp !== 'ai'; $('r-tg').hidden = cfg.opp === 'solo'; $('r-rd').hidden = cfg.mode !== 'snooker'; const on = cfg.opp === 'online'; $('r-nm').hidden = $('join').hidden = !on; $('start').textContent = on ? 'Oda kur' : 'Oyuna başla'; $('resume').hidden = on || !store.get('ist.match'); };
+  const vis = () => { $('r-lv').hidden = cfg.opp !== 'ai'; $('r-tg').hidden = cfg.opp === 'solo'; $('r-rd').hidden = cfg.mode !== 'snooker'; const on = cfg.opp === 'online'; $('join').hidden = !on; $('start').textContent = on ? 'Oda kur' : 'Oyuna başla'; $('resume').hidden = on || !store.get('ist.match'); };
   drawMenu();
-  $('start').onclick = () => { g.snd.unlock(); if (cfg.opp === 'online') lb.host({ ...cfg }); else g.start({ ...cfg }); };
+  $('start').onclick = () => { g.snd.unlock(); lb.setup({ ...cfg }); };
   $('join').onclick = () => { g.snd.unlock(); lb.join(); };
   $('resume').onclick = () => { g.snd.unlock(); if (!g.resume()) vis(); };
   $('m-help').onclick = () => help(); $('m-set').onclick = () => settings();
@@ -68,7 +68,7 @@ function ui(g: Game) {
   // ---- pencereler
   const open = (html: string) => { dc.innerHTML = html; if (!dlg.open) dlg.showModal(); dlg.scrollTop = 0; };
   const btn = (id: string, f: () => void) => { const b = document.getElementById(id); if (b) b.onclick = f; };
-  const lb = lobby(g, { dlg, open, btn, seg, modes: MODES }), online = () => g.cfg.opp === 'online';
+  const lb = lobby(g, { dlg, open, btn, seg, modes: MODES }), online = () => g.cfg.opp === 'online' && g.phase !== 'menu';
   if (lb.invited) { cfg.opp = 'online'; drawMenu(); setTimeout(() => lb.join(lb.invited), 700); }
   const help = () => {
     open(`<h2>Nasıl oynanır</h2><table>
@@ -78,17 +78,18 @@ function ui(g: Game) {
     <tr><th>Falso</th><td><kbd>Ctrl</kbd> basılıyken sol tuşu da basılı tut ve fareyi oynat, vuruş noktası bilyenin yanında büyür. <kbd>V</kbd> + fare, sağ alttaki top ve <kbd>W</kbd> <kbd>A</kbd> <kbd>S</kbd> <kbd>D</kbd> da olur. Üst: takip, alt: çekme, yan: bantta açı değişir. Kırmızı halkanın dışı ıska riski.</td></tr>
     <tr><th>Istaka eğimi</th><td><kbd>Q</kbd> <kbd>E</kbd> ya da mavi çubuk. Dik ıstaka ve yan falso masse yapar, dik ve sert vuruş topu zıplatır.</td></tr>
     <tr><th>Kamera</th><td><kbd>C</kbd> değiştir, <kbd>T</kbd> tepeden, <kbd>Y</kbd> vurduktan sonra tepeden (aç, kapat), tekerlek yakınlaştır, sağ tuşla etrafına bak. Rakip oynarken de çalışır, seçtiğin açı sonraki sıralarında hatırlanır.</td></tr>
-    <tr><th>Online</th><td>Biriniz menüde Online'ı seçip Oda kur'a basar, maçın yardımlı mı yardımsız mı olacağını seçer. Çıkan kodu diğeri Odaya katıl'a yazar. Maçta <kbd>Enter</kbd> sohbeti açar.</td></tr>
+    <tr><th>Oyun şekli</th><td>Maça girerken seçilir. Yardımlı oyunda çizgiler görünür. Gerçekçi oyunda yan falso topu gerçekteki gibi saptırır, istersen yine yardımlı oynarsın.</td></tr>
+    <tr><th>Online</th><td>Biriniz menüde Online'ı seçip Oda kur'a basar, oyun şeklini seçer. Çıkan kodu diğeri Odaya katıl'a yazar. Maçta <kbd>Enter</kbd> sohbeti açar.</td></tr>
     <tr><th>Diğer</th><td><kbd>R</kbd> tekrar izle, <kbd>F</kbd> hızlandır, <kbd>Z</kbd> antrenmanda geri al, <kbd>Esc</kbd> menü${desk ? ', <kbd>F11</kbd> tam ekranı açar ve kapatır' : ''}.</td></tr></table>
-    <p>Yan falso, topu ıstakanın baktığı yönden biraz saptırır. Oyun ıstakayı kendiliğinden azıcık çevirir, top yine nişan aldığın yere gider. Bunu kendin yapmak istersen Ayarlar'da Falso sapması: Gerçekçi.</p><div class="btns"><button class="pri" id="d-ok">Tamam</button></div>`);
+    <p>Yan falso, topu ıstakanın baktığı yönden biraz saptırır. Oyun ıstakayı kendiliğinden azıcık çevirir, top yine nişan aldığın yere gider. Bunu kendin yapmak istersen maça girerken Gerçekçi'yi ya da Ayarlar'da Falso sapması: Gerçekçi'yi seç.</p><div class="btns"><button class="pri" id="d-ok">Tamam</button></div>`);
     btn('d-ok', () => dlg.close());
   };
   const settings = () => {
-    open(`<h2>Ayarlar</h2><div class="row"><span>Grafik</span><div class="seg" id="q1"></div></div><div class="row"><span>Nişan yardımı</span>${online() ? `<span>${guideName(g.guide)}. Odayı kuran seçti.</span>` : '<div class="seg" id="q2"></div>'}</div><div class="row"><span>Vurduktan sonra</span><div class="seg" id="q3"></div></div><div class="row"><span>Top yolları</span><div class="seg" id="q4"></div></div><div class="row"><span>Falso sapması</span><div class="seg" id="q11"></div></div><div class="row"><span>Falso noktaları</span><div class="seg" id="q5"></div></div><div class="row"><span>Akıcılık önceliği</span><div class="seg" id="q6"></div></div>${!desk && document.fullscreenEnabled ? '<div class="row"><span>Tam ekran</span><div class="seg" id="q9"></div></div>' : ''}<div class="row"><label for="q7">Ses</label><input type="range" id="q7" min="0" max="1" step="0.05" value="${g.set.volume}"></div><div class="row"><label for="q10">Ctrl vuruş sertliği</label><input type="range" id="q10" min="0.4" max="2.4" step="0.1" value="${g.set.stroke}"></div><div class="row"><label for="q8">Nişan hızı</label><input type="range" id="q8" min="0.3" max="2" step="0.1" value="${g.set.sens}"></div>
+    open(`<h2>Ayarlar</h2><div class="row"><span>Grafik</span><div class="seg" id="q1"></div></div>${online() ? `<div class="row"><span>Oyun şekli</span><span>${styleName(g.guide, g.real)}. Odayı kuran seçti.</span></div>` : '<div class="row"><span>Nişan yardımı</span><div class="seg" id="q2"></div></div>'}<div class="row"><span>Vurduktan sonra</span><div class="seg" id="q3"></div></div><div class="row"><span>Top yolları</span><div class="seg" id="q4"></div></div>${online() ? '' : '<div class="row"><span>Falso sapması</span><div class="seg" id="q11"></div></div>'}<div class="row"><span>Falso noktaları</span><div class="seg" id="q5"></div></div><div class="row"><span>Akıcılık önceliği</span><div class="seg" id="q6"></div></div>${!desk && document.fullscreenEnabled ? '<div class="row"><span>Tam ekran</span><div class="seg" id="q9"></div></div>' : ''}<div class="row"><label for="q7">Ses</label><input type="range" id="q7" min="0" max="1" step="0.05" value="${g.set.volume}"></div><div class="row"><label for="q10">Ctrl vuruş sertliği</label><input type="range" id="q10" min="0.4" max="2.4" step="0.1" value="${g.set.stroke}"></div><div class="row"><label for="q8">Nişan hızı</label><input type="range" id="q8" min="0.3" max="2" step="0.1" value="${g.set.sens}"></div>
     <p>Akıcılık önceliği açıkken kare hızı düşerse çözünürlük kendiliğinden azalır. Güçlü ekran kartında Ultra seçip kapatabilirsin.</p><div class="btns"><button class="pri" id="d-ok">Tamam</button></div>`);
     const s = <K extends keyof Settings>(id: string, k: K, it: [Settings[K], string][]) => seg($(id), it, () => g.set[k], v => { g.set[k] = v; g.applySettings(); });
     seg<Quality>($('q1'), [['dusuk', 'Düşük'], ['orta', 'Orta'], ['yuksek', 'Yüksek'], ['ultra', 'Ultra']], () => g.set.quality, v => { g.set.quality = v; g.set.picked = true; g.applySettings(); }); if ($('q2')) s('q2', 'guide', [['kapali', 'Kapalı'], ['kisa', 'Kısa'], ['uzun', 'Uzun'], ['tam', 'Tüm yol']] as [Guide, string][]);
-    s('q3', 'shotCam', [['genel', 'Genel'], ['takip', 'Topu izle'], ['sabit', 'Sabit'], ['ust', 'Tepeden']]); s('q4', 'trails', [[true, 'Göster'], [false, 'Gizle']]); s('q11', 'comp', [[true, 'Nişanı koru'], [false, 'Gerçekçi']]); s('q5', 'spots', [[true, 'Var'], [false, 'Yok']]); s('q6', 'auto', [[true, 'Açık'], [false, 'Kapalı']]);
+    s('q3', 'shotCam', [['genel', 'Genel'], ['takip', 'Topu izle'], ['sabit', 'Sabit'], ['ust', 'Tepeden']]); s('q4', 'trails', [[true, 'Göster'], [false, 'Gizle']]); if ($('q11')) s('q11', 'comp', [[true, 'Nişanı koru'], [false, 'Gerçekçi']]); s('q5', 'spots', [[true, 'Var'], [false, 'Yok']]); s('q6', 'auto', [[true, 'Açık'], [false, 'Kapalı']]);
     $<HTMLInputElement>('q7').oninput = e => { g.set.volume = +(e.target as HTMLInputElement).value; g.applySettings(); }; $<HTMLInputElement>('q10').oninput = e => { g.set.stroke = +(e.target as HTMLInputElement).value; g.applySettings(); }; $<HTMLInputElement>('q8').oninput = e => { g.set.sens = +(e.target as HTMLInputElement).value; g.applySettings(); };
     if ($('q9')) seg($('q9'), [[true, 'Açık'], [false, 'Kapalı']], () => !!document.fullscreenElement, v => { if (v) void document.documentElement.requestFullscreen().catch(() => {}); else void document.exitFullscreen().catch(() => {}); });
     btn('d-ok', () => dlg.close());
@@ -140,7 +141,7 @@ function ui(g: Game) {
   const cueAt = new THREE.Vector3(); let zoomed = '';
   /** Ctrl ve V ile vuruş noktası bilyenin yanında, Shift ile kalınlık sağda açılır */
   const zooms = () => {
-    const ok = g.phase === 'aim' && !dlg.open && !g.badPlace, tz = ok && (!!g.man || held.has('KeyV')), nr = ok && !tz && !(online() && g.guide === 'kapali') && (held.has('ShiftLeft') || held.has('ShiftRight') || held.has('ArrowLeft') || held.has('ArrowRight')), k = `${tz}${nr}${!!g.man}`;
+    const ok = g.phase === 'aim' && !dlg.open && !g.badPlace, tz = ok && (!!g.man || held.has('KeyV')), nr = ok && !tz && g.guide !== 'kapali' && (held.has('ShiftLeft') || held.has('ShiftRight') || held.has('ArrowLeft') || held.has('ArrowRight')), k = `${tz}${nr}${!!g.man}`;
     if (k !== zoomed) { zoomed = k; tipz.classList.toggle('on', tz); near.classList.toggle('on', nr); document.body.classList.toggle('ctrl', !!g.man); tipz.querySelector('small')!.hidden = !g.man; if (nr) drawNear(); }
     if (!tz) return; const c = g.rules.cueBall() * 3, R = g.rules.spec.R, w = tipz.offsetWidth, h = tipz.offsetHeight; cueAt.set(g.st.pos[c], R, g.st.pos[c + 2]); const D = cueAt.distanceTo(g.gfx.cam.position), br = R / D / Math.tan(g.gfx.cam.fov * Math.PI / 360) * innerHeight / 2; cueAt.project(g.gfx.cam);
     const bx = (cueAt.x + 1) / 2 * innerWidth, by = (1 - cueAt.y) / 2 * innerHeight; let l = bx + br + 26; if (l + w > innerWidth - 250) l = bx - br - 26 - w;

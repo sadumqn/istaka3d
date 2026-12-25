@@ -74,12 +74,12 @@ h1,h2{font-family:var(--disp);font-weight:800;margin:0;line-height:.95;text-wrap
 @media(max-height:640px){#near{width:200px;padding:6px 0 8px}#tipz{width:160px}}@media(max-height:520px){#near{bottom:188px}}
 body.ctrl #hud *{pointer-events:none!important}
 /* online */
-#nick,#cin,#jc{font:600 16px/1.2 var(--txt);color:var(--ink);background:#fffdf5;border:2px solid #b9ac8a;border-radius:3px;padding:0 11px;height:42px;width:100%;user-select:text;-webkit-user-select:text}
-#nick:focus,#cin:focus,#jc:focus{outline:none;border-color:var(--blue)}
+.inp,#cin,#jc{font:600 16px/1.2 var(--txt);color:var(--ink);background:#fffdf5;border:2px solid #b9ac8a;border-radius:3px;padding:0 11px;height:42px;width:100%;user-select:text;-webkit-user-select:text}
+.inp:focus,#cin:focus,#jc:focus{outline:none;border-color:var(--blue)}
 #dlgc .code{display:block;font:800 clamp(56px,12vw,92px)/1 var(--disp);letter-spacing:.12em;color:var(--ink);background:var(--ivory2);border-radius:4px;padding:14px 10px 10px .22em;text-align:center;user-select:text;-webkit-user-select:text}
 #dlgc input.code{height:auto;background:#fffdf5;text-transform:uppercase;margin-bottom:14px}#dlgc input.code::placeholder{color:#cfc3a5}
 #dlgc button:disabled{opacity:.6;cursor:default}
-#osk svg{display:block;width:100%;height:auto}#dlgc #ot{min-height:3em}
+#osk svg{display:block;width:100%;height:auto;max-height:clamp(64px,100vh - 560px,152px)}#dlgc #ot{min-height:3em}#dlgc form{display:grid;gap:14px}.nm{display:flex;gap:8px}.nm .inp{min-width:0;flex:1}#dlgc input.code{margin-bottom:0}
 #netbar{position:absolute;left:50%;top:calc(max(10px,env(safe-area-inset-top)) + 108px);transform:translateX(-50%);margin:0;padding:10px 18px;background:var(--ivory);color:var(--ink);font-weight:700;border-radius:4px;box-shadow:0 6px 24px #0009;white-space:nowrap;z-index:2}
 #b-chat{position:relative}#unread{position:absolute;right:-5px;top:-5px;min-width:20px;height:20px;padding:0 5px;border-radius:10px;background:var(--red);color:#fff;font:700 13px/20px var(--txt);font-style:normal;text-align:center}
 #chatn{position:absolute;left:66px;bottom:16px;display:grid;gap:6px;justify-items:start;width:min(320px,calc(100% - 330px))}

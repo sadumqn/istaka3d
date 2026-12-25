@@ -38,26 +38,35 @@ Hepsi bilgisayara karşı (Çırak, Usta, Şampiyon), arkadaşınla online, ayn�
 | ![8 top](gorseller/sekiz-top.jpg) | ![Snooker](gorseller/snooker.jpg) |
 | ![Üç bant sayısının tepeden izi](gorseller/uc-bant-iz.jpg) | ![Ana menü](gorseller/menu.jpg) |
 
+## Normal ya da gerçekçi, yardımlı ya da yardımsız
+
+![Oda ayarları: ad, oyun şekli ve çizgi boyu](gorseller/oda-ayarlari.jpg)
+
+Her maçın başında adını yazar, nasıl oynayacağını seçersin. Aynı ekranda iki kişi oynarken iki ad da yazılır. Seçimlerin bir dahaki maça hazır gelir.
+
+| Oyun şekli | Ne değişir |
+|---|---|
+| **Normal** | Yan falso nişanını bozmaz, oyun ıstakayı azıcık çevirip farkı kapatır. |
+| **Gerçekçi** | Yan falso topu gerçekteki gibi ıstakanın baktığı yönden saptırır, payını sen verirsin. |
+
+| Nişan yardımı | Ne görünür |
+|---|---|
+| **Yardımlı, kısa çizgi** | Topunun değeceği yer ve vurduğun topun ilk yönü. |
+| **Yardımlı, uzun çizgi** | Vurduğun topun daha uzun yolu ve kendi topunun çarptıktan sonraki yönü. |
+| **Yardımlı, tüm yol** | Bütün topların durana kadar gideceği yol. |
+| **Yardımsız** | Çizgi ve kalınlık göstergesi yok, göz kararı. |
+
+İkisi ayrı ayrı seçilir. Gerçekçi ve yardımlı oynarsan çizgi, falsonun saptırdığı yolu gösterir.
+
 ## Arkadaşınla online
 
 ![Online maç, solda sohbet penceresi](gorseller/online.jpg)
 
 Üyelik, lobi, turnuva odası yok. İki kişi, bir kod.
 
-1. Biriniz menüde **Online**'ı ve oyun türünü seçip **Oda kur**'a basar, maçın yardımlı mı yardımsız mı olacağını seçer. Ekrana 6 karakterlik bir kod çıkar.
-2. Kodu arkadaşına gönderir. O da **Online**'ı seçip **Odaya katıl**'a basar, kodu yazar.
+1. Biriniz menüde **Online**'ı ve oyun türünü seçip **Oda kur**'a basar, adını yazıp oyun şeklini ve yardımı seçer. Bu seçimler ikinizde de aynı olur, kimse kendi ayarından fazlasını açamaz. Ekrana 6 karakterlik bir kod çıkar.
+2. Kodu arkadaşına gönderir. O da **Online**'ı seçip **Odaya katıl**'a basar, adını ve kodu yazar.
 3. İlk vuruş odayı kuranda. Maç bitince ikiniz de **Rövanş**'a basarsanız yeni maçta diğeri başlar.
-
-**Yardımı odayı kuran seçer, ikinizde de aynı olur.** Kimse kendi ayarından fazlasını açamaz.
-
-| Seçenek | Ne görünür |
-|---|---|
-| **Yardımsız** | Çizgi ve kalınlık göstergesi yok, göz kararı. |
-| **Yardımlı, kısa** | Topunun değeceği yer ve vurduğun topun ilk yönü. |
-| **Yardımlı, uzun** | Vurduğun topun daha uzun yolu ve kendi topunun çarptıktan sonraki yönü. |
-| **Yardımlı, tüm yol** | Bütün topların durana kadar gideceği yol. |
-
-![Oda ayarları, yardımlı ve uzun çizgi](gorseller/oda-ayarlari.jpg)
 
 Arkadaşın nişan alırken ıstakasını, vurduğu noktayı ve elindeki topu canlı görürsün, o sırada masaya istediğin açıdan bakabilirsin. Bağlantı koparsa oyun kendiliğinden yeniden bağlanır ve maç kaldığı yerden sürer. Biri .exe, diğeri tarayıcı sürümünü açabilir, yeter ki sürümler aynı olsun.
 
@@ -83,7 +92,7 @@ Vuruş sana sert ya da yumuşak gelirse Ayarlar'da "Ctrl vuruş sertliği" var, 
 
 ## Neler gerçek
 
-- **Fizik:** Top kayması, yuvarlanması, yan falsonun bantta açı değiştirmesi, çekme, takip, masse ve zıplatma ayrı ayrı hesaplanır. Yan falso topu ıstakanın yönünden saptırır. Oyun bunu ıstakayı azıcık çevirerek karşılar, istersen Ayarlar'da "Falso sapması: Gerçekçi" deyip düzeltmeyi kendin yaparsın.
+- **Fizik:** Top kayması, yuvarlanması, yan falsonun bantta açı değiştirmesi, çekme, takip, masse ve zıplatma ayrı ayrı hesaplanır. Yan falso topu ıstakanın yönünden saptırır. Oyun bunu ıstakayı azıcık çevirerek karşılar, istersen Gerçekçi oynayıp düzeltmeyi kendin yaparsın.
 - **Rakip:** Hazır vuruş listesi kullanmaz. Aynı fizik motorunda vuruş deneyip seçer, sonra seviyesi kadar hata yapar.
 - **Ses:** Kayıt dosyası yok. Topun boyuna, ağırlığına ve çarpma hızına göre o anda üretilir, tınısı gerçek kayıtların ölçümüyle ayarlandı.
 - **Görüntü:** Toplarda ışın izlemeli yansıma, lambalardan yumuşak gölge, masa çevresinde bir salon. Yukarıdaki bütün kareler oyunun içinden.
@@ -116,4 +125,4 @@ TypeScript, Three.js (WebGL2), PeerJS (WebRTC), Vite ve Electron. Birimler SI.
 
 Kullanılan kütüphane ve yazı tiplerinin lisansları: [UCUNCU-TARAF.txt](UCUNCU-TARAF.txt).
 
-Denemeler: `npx tsx tests/physics.ts` (sapma, çekme, masse, zıplatma), `tests/corner5.ts` (elmas sistemi), `tests/pockets.ts`, `tests/brk.ts`. Geliştirme sunucusu açıkken `node tests/match.cjs snooker cikti.png` bir maçı baştan sona oynatır, `node tests/ctrl.cjs cikti.png` fareyle vuruşu, `node tests/bakis.cjs klasor` bakışı, vuruş noktasını, kalınlık göstergesini ve falso düzeltmesini dener. Online maç için önce `npx -p peer peerjs --port 9100 --host 127.0.0.1`, sonra `node tests/online.cjs klasor mac` (ya da `kopma`, `sohbet`, `hata`, `havuz`, `yardim`). `npx tsx tests/nisan.ts` falsonun nişanı ne kadar kaydırdığını ölçer. `npx tsx tests/sound.ts klasor` sesleri WAV olarak yazar.
+Denemeler: `npx tsx tests/physics.ts` (sapma, çekme, masse, zıplatma), `tests/corner5.ts` (elmas sistemi), `tests/pockets.ts`, `tests/brk.ts`. Geliştirme sunucusu açıkken `node tests/match.cjs snooker cikti.png` bir maçı baştan sona oynatır, `node tests/ctrl.cjs cikti.png` fareyle vuruşu, `node tests/giris.cjs klasor` maça giriş ekranını, `node tests/bakis.cjs klasor` bakışı, vuruş noktasını, kalınlık göstergesini ve falso düzeltmesini dener. Online maç için önce `npx -p peer peerjs --port 9100 --host 127.0.0.1`, sonra `node tests/online.cjs klasor mac` (ya da `kopma`, `sohbet`, `hata`, `havuz`, `yardim`). `npx tsx tests/nisan.ts` falsonun nişanı ne kadar kaydırdığını ölçer. `npx tsx tests/sound.ts klasor` sesleri WAV olarak yazar.

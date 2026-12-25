@@ -11,8 +11,8 @@ import type { Msg } from './net';
 import AIWorker from './ai/worker?worker&inline';
 
 export type Opp = 'ai' | 'human' | 'solo' | 'online';
-/** guide yalnız online maçta kullanılır: odayı kuran seçer, iki oyuncuda da aynı olur */
-export interface Cfg { mode: ModeId; opp: Opp; level: number; target: number; reds: number; cloth: ClothName; guide?: Guide }
+/** guide ve real yalnız online maçta kullanılır: odayı kuran seçer, iki oyuncuda da aynı olur */
+export interface Cfg { mode: ModeId; opp: Opp; level: number; target: number; reds: number; cloth: ClothName; guide?: Guide; real?: boolean }
 export type Guide = 'kapali' | 'kisa' | 'uzun' | 'tam';
 export interface Settings { quality: Quality; guide: Guide; trails: boolean; spots: boolean; volume: number; shotCam: 'genel' | 'takip' | 'sabit' | 'ust'; auto: boolean; sens: number; stroke: number; comp: boolean; picked?: boolean }
 type Phase = 'menu' | 'aim' | 'think' | 'aiaim' | 'remote' | 'stroke' | 'run' | 'after' | 'over' | 'replay';
@@ -23,7 +23,9 @@ export interface Hooks {
 const V3 = THREE.Vector3;
 const TRAIL: Record<string, number[]> = {};
 const store = { get<T>(k: string): T | null { try { const s = localStorage.getItem(k); return s ? JSON.parse(s) as T : null; } catch { return null; } }, set(k: string, v: unknown) { try { if (v === null) localStorage.removeItem(k); else localStorage.setItem(k, JSON.stringify(v)); } catch { /* depolama kapalı */ } } };
-export { store };
+/** Oyuncunun maça girerken yazdığı ad */
+const nick = (k = 'ist.nick') => String(store.get(k) ?? '').trim().slice(0, 16);
+export { nick, store };
 
 export class Game {
   gfx: Gfx; rig: Rig; snd = new Sound(); hooks!: Hooks;
@@ -78,7 +80,7 @@ export class Game {
   start(c: Cfg) {
     this.cfg = { ...c }; store.set('ist.cfg', c);
     this.rules = makeRules(c.mode, { target: c.opp === 'solo' ? 1e6 : c.target, reds: c.reds });
-    this.names = c.opp === 'ai' ? ['Sen', LEVELS[c.level].name] : c.opp === 'human' ? ['1. oyuncu', '2. oyuncu'] : ['Antrenman', ''];
+    const me = nick(); this.names = c.opp === 'ai' ? [me || 'Sen', LEVELS[c.level].name] : c.opp === 'human' ? [me || '1. oyuncu', nick('ist.nick2') || '2. oyuncu'] : [me || 'Antrenman', ''];
     this.st = this.rules.rack(this.rnd); this.undo = []; this.last = null; this.mountTable(); this.enter();
   }
   resume(): boolean {
@@ -92,8 +94,9 @@ export class Game {
   save() { if (this.cfg.opp === 'online') return; if (this.rules.over !== null || this.phase === 'menu') { store.set('ist.match', null); return; } store.set('ist.match', { cfg: this.cfg, r: dumpRules(this.rules), pos: [...this.st.pos], q: [...this.st.q].map(v => +v.toFixed(5)), on: [...this.st.on], names: this.names }); }
   toMenu() { this.wire = null; this.inbox = []; this.reqId++; this.phase = 'menu'; this.snd.rolling(0); this.gfx.trails.clear(); this.gfx.trails.commit(); this.preview(); this.hooks.phase(); }
   isAI() { return this.cfg.opp === 'ai' && this.rules.turn === 1; }
-  /** Geçerli nişan yardımı: online maçta oda ayarı, öbür türlerde oyuncunun kendi ayarı */
+  /** Geçerli çizgi boyu ve gerçekçi oyun (falso sapması düzeltilmez): online maçta oda ayarı, öbür türlerde oyuncunun kendi ayarı */
   get guide(): Guide { return this.cfg.opp === 'online' ? this.cfg.guide ?? 'kapali' : this.set.guide; }
+  get real(): boolean { return this.cfg.opp === 'online' ? !!this.cfg.real : !this.set.comp; }
   isRemote() { return this.cfg.opp === 'online' && this.rules.turn !== this.me; }
   get canShoot() { return this.phase === 'aim' && (this.cfg.opp !== 'online' || this.linkUp) && this.placing < 0 && !this.badPlace; }
 
@@ -190,7 +193,7 @@ export class Game {
     this.fire(this.aimed(this.speedOf(p)), p);
   }
   /** Nişana göre vuruş. Falso düzeltmesi açıksa ıstaka, bilye nişan alınan yere değecek kadar döner. */
-  private aimed(speed: number): Shot { const s: Shot = { cue: this.rules.cueBall(), phi: this.phi, theta: this.theta, a: this.a, b: this.b, speed }; this.cor = this.set.comp ? compensate(this.rules.spec, this.st, s) : 0; s.phi += this.cor; return s; }
+  private aimed(speed: number): Shot { const s: Shot = { cue: this.rules.cueBall(), phi: this.phi, theta: this.theta, a: this.a, b: this.b, speed }; this.cor = this.real ? 0 : compensate(this.rules.spec, this.st, s); s.phi += this.cor; return s; }
   /** Fare hızını (piksel/sn) ıstaka hızına çevirir. Yavaşta hassas, sertte açılış gücüne yeter. */
   strokeSpeed(u: number) { return Math.max(0.12, Math.min(this.rules.spec.phys.maxCue, 2 * Math.pow(Math.max(0, u * this.set.stroke) / 1500, 1.12))); }
   powerOf(v: number) { return Math.pow(Math.max(0, v - 0.12) / (this.rules.spec.phys.maxCue - 0.12), 1 / 1.45); }
